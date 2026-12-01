@@ -1682,7 +1682,41 @@ async function pullStockFromBoard(manual){
     const iMat=col('itemdesc'), iSty=col('style'), iPro=col('productdesc'), iRng=col('range'),
           iCol=(col('colourdesc')>=0?col('colourdesc'):col('colordesc')),
           iSz=col('size'), iRate=col('costprice'), iQty=(col('curqty')>=0?col('curqty'):col('qty'));
-    if(iMat<0 || iSz<0) throw new Error('Item Desc / Size columns not found');
+    // the Daily Board file is a pivot: material code down the side, sizes across the top
+    if(iMat<0 || iSz<0){
+      const hdr = rows[hi].map(h=>String(h).trim());
+      const sizes = hdr.slice(1).filter(h=>h!=='');
+      if(!sizes.length) throw new Error('could not recognise the stock file layout');
+      const prev = {};
+      DB.stock.forEach(r=>{ prev[r.material+'|'+r.size]=r; });
+      const po=[];
+      rows.slice(hi+1).forEach(r2=>{
+        const mat=String(r2[0]||'').trim();
+        if(!mat || /^(grand )?total/i.test(mat)) return;
+        const p=mat.split('-');
+        sizes.forEach((z,zi)=>{
+          const was=prev[mat+'|'+z];
+          po.push({
+            material: mat,
+            style:   (was && was.style)   || p[0] || mat,
+            packcode: p[1] || '',
+            product: (was && was.product) || '',
+            range:   (was && was.range)   || '',
+            colour:  (was && was.colour)  || p.slice(2).join('-') || '-',
+            size:    z,
+            rate:    was ? num(was.rate) : 0,
+            qty:     num(r2[zi+1])
+          });
+        });
+      });
+      if(!po.length) throw new Error('no stock rows in that file');
+      DB.stock = po;
+      DB.settings.stockAsOf = j.asOf || new Date().toISOString().slice(0,10);
+      DB.settings.stockFile = j.name || '';
+      await save('stock'); await save('settings');
+      if(manual){ UI.render(); toast(po.length + ' rows pulled - stock as on ' + dmy(DB.settings.stockAsOf)); }
+      return true;
+    }
 
     const out=[];
     rows.slice(hi+1).forEach(r2=>{

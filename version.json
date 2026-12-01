@@ -1,4 +1,4 @@
 {
- "version": "1.1.1",
- "notes": "Live logins and daily stock from the Retailer Connect API."
+ "version": "1.2.0",
+ "notes": "Reads the Daily Board pivot stock file as well as the Stock Balance export."
 }
