@@ -341,8 +341,10 @@ const Store = {
       if(db && db.doc){ this.db = db; }
     }catch(e){ this.db=null; }
     this.ready = true;
-    const b=$('#modeBadge');
-    if(!this.db){ b.textContent='local mode'; b.classList.remove('hide'); }
+    // only meaningful inside a Claude artifact, where a shared store exists
+    if(!this.db && window.claude && claude.use){
+      const b=$('#modeBadge'); b.textContent='local mode'; b.classList.remove('hide');
+    }
   },
   key(p){ return 'rc_'+p.replace(/\//g,'_'); },
   async get(path, def){
