@@ -376,7 +376,7 @@ const P = {
 };
 const DB = {};           // in-memory working copy
 async function loadAll(){
-  DB.settings   = await Store.get(P.settings, {sheetUrl:'', adminPass:'', company:'Retailer Connect', stockApi:''});
+  DB.settings   = await Store.get(P.settings, {sheetUrl:'', adminPass:'', company:'Retailer Connect', stockApi:'https://script.google.com/macros/s/AKfycbz_6OMWaQga_-XICDLGJUiWRLbLhxv3aGGKVKumT3gM12f_G0l0pFE3z7kk5g0lNf55/exec'});
   DB.parties    = await Store.get(P.parties, []);
   DB.outstanding= await Store.get(P.outstanding, []);
   DB.ledger     = await Store.get(P.ledger, []);
@@ -440,10 +440,34 @@ const Auth = {
       return out.length?out:null;
     }catch(e){ return null; }
   },
+  async apiLogin(u, p){
+    const base=(DB.settings.stockApi||'').trim();
+    if(!base) return null;
+    try{
+      const url = base + (base.indexOf('?')>=0?'&':'?') + 'api=login&code=' +
+        encodeURIComponent(u) + '&pass=' + encodeURIComponent(p) + '&t=' + Date.now();
+      const r = await fetch(url, {cache:'no-store'});
+      const j = await r.json();
+      if(j && j.ok) return j;
+      if(j && j.error) return 'bad';
+      return null;
+    }catch(e){ return null; }
+  },
   async login(){
     const u=$('#luser').value.trim(), p=$('#lpass').value;
     if(!u||!p) return this.err('Enter both fields');
     const btn=$('#loginBtn'); btn.disabled=true; btn.textContent='Checking…';
+    const viaApi = await this.apiLogin(u, p);
+    if(viaApi === 'bad'){ btn.disabled=false; btn.textContent='Sign In';
+      return this.err('Invalid party code or password'); }
+    if(viaApi){
+      btn.disabled=false; btn.textContent='Sign In';
+      if(this.mode==='admin' && viaApi.role!=='admin') return this.err('That login is not an admin');
+      if(this.mode!=='admin' && viaApi.role==='admin') return this.err('Use the Admin tab for this login');
+      SESSION={role:viaApi.role==='admin'?'admin':'party', code:viaApi.code, name:viaApi.name,
+               city:viaApi.city, phone:viaApi.phone, live:true};
+      return startApp();
+    }
     let users = await this.fetchUsers();
     const live = !!users;
     if(!users) users = demoUsers();
