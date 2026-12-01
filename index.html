@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Retailer Connect</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14213d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Retailer">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+:root{
+  --navy:#14213d; --navy2:#1d2f55; --accent:#2f4fcd; --accent2:#4668e8;
+  --bg:#f4f6fb; --card:#ffffff; --line:#e3e7f0; --txt:#1a2238; --mut:#6b7691;
+  --ok:#17916b; --okbg:#e6f6f0; --warn:#b9770e; --warnbg:#fdf3e2;
+  --dang:#c5332c; --dangbg:#fdecea; --info:#2f4fcd; --infobg:#eaefff;
+  --r:14px; --sh:0 1px 3px rgba(20,33,61,.07),0 6px 18px rgba(20,33,61,.05);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  background:var(--bg);color:var(--txt);font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:none;background:none}
+a{color:var(--accent);text-decoration:none}
+.hide{display:none !important}
+
+/* ---------- generic ---------- */
+.btn{background:var(--accent);color:#fff;border-radius:10px;padding:11px 16px;font-weight:600;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:7px;transition:.15s}
+.btn:active{transform:scale(.98)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn.sec{background:#eef1f8;color:var(--navy)}
+.btn.out{background:#fff;border:1px solid var(--line);color:var(--navy)}
+.btn.dang{background:var(--dang)}
+.btn.ok{background:var(--ok)}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn.xs{padding:5px 9px;font-size:12px;border-radius:8px}
+.btn.full{width:100%}
+.inp,select.inp,textarea.inp{width:100%;background:#fff;border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,79,205,.1)}
+textarea.inp{min-height:84px;resize:vertical}
+label.lbl{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:0 0 5px 2px;text-transform:uppercase;letter-spacing:.04em}
+.field{margin-bottom:13px}
+.row{display:flex;gap:10px}
+.row>*{flex:1;min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.pad{padding:15px}
+.sec-t{font-size:12px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:20px 2px 9px}
+.pill{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.02em}
+.p-ok{background:var(--okbg);color:var(--ok)} .p-warn{background:var(--warnbg);color:var(--warn)}
+.p-dang{background:var(--dangbg);color:var(--dang)} .p-info{background:var(--infobg);color:var(--info)}
+.p-mut{background:#eef0f5;color:var(--mut)}
+.empty{text-align:center;padding:38px 20px;color:var(--mut);font-size:14px}
+.empty .ic{font-size:30px;display:block;margin-bottom:8px;opacity:.5}
+.muted{color:var(--mut)} .sm{font-size:13px} .xs{font-size:12px} .b{font-weight:700} .right{text-align:right}
+.num{font-variant-numeric:tabular-nums}
+.spread{display:flex;align-items:center;justify-content:space-between;gap:10px}
+hr.sep{border:none;border-top:1px solid var(--line);margin:12px 0}
+
+/* ---------- login ---------- */
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px;
+  background:linear-gradient(160deg,#14213d 0%,#20365f 55%,#2f4fcd 140%)}
+.lbox{width:100%;max-width:390px}
+.lhead{text-align:center;color:#fff;margin-bottom:22px}
+.lmark{width:60px;height:60px;border-radius:17px;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.22);
+  display:flex;align-items:center;justify-content:center;font-size:27px;margin:0 auto 13px}
+.lhead h1{margin:0;font-size:22px;letter-spacing:-.02em}
+.lhead p{margin:4px 0 0;font-size:13px;opacity:.72}
+.lcard{background:#fff;border-radius:18px;padding:21px;box-shadow:0 18px 50px rgba(0,0,0,.28)}
+.tabs2{display:flex;background:#eef1f8;border-radius:11px;padding:4px;margin-bottom:17px}
+.tabs2 button{flex:1;padding:9px;border-radius:8px;font-size:13.5px;font-weight:600;color:var(--mut)}
+.tabs2 button.on{background:#fff;color:var(--navy);box-shadow:0 1px 3px rgba(0,0,0,.1)}
+.lerr{background:var(--dangbg);color:var(--dang);padding:9px 12px;border-radius:9px;font-size:13px;margin-bottom:12px}
+.demo{margin-top:15px;background:#f7f8fc;border:1px dashed var(--line);border-radius:11px;padding:11px;font-size:12px;color:var(--mut)}
+.demo b{color:var(--navy)}
+
+/* ---------- app shell ---------- */
+#app{display:none;min-height:100vh}
+.shell{max-width:520px;margin:0 auto;padding:0 0 86px;position:relative}
+.shell.wide{max-width:1180px}
+.top{position:sticky;top:0;z-index:40;background:var(--navy);color:#fff;padding:13px 16px;display:flex;align-items:center;gap:12px}
+.top .ttl{font-size:16px;font-weight:650;letter-spacing:-.01em;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.top .sub{font-size:11.5px;opacity:.7;font-weight:400;display:block}
+.avt{width:36px;height:36px;border-radius:11px;background:rgba(255,255,255,.16);display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:14px;overflow:hidden;flex:none}
+.avt img{width:100%;height:100%;object-fit:cover}
+.iconbtn{width:34px;height:34px;border-radius:10px;background:rgba(255,255,255,.13);color:#fff;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+.body{padding:14px 14px 10px}
+
+/* bottom nav */
+.nav{position:fixed;bottom:0;left:0;right:0;z-index:50;background:#fff;border-top:1px solid var(--line);
+  display:flex;padding:7px 4px calc(7px + env(safe-area-inset-bottom));max-width:520px;margin:0 auto}
+.nav button{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--mut);font-weight:600;padding:4px 0}
+.nav button .ic{font-size:18px;line-height:1}
+.nav button.on{color:var(--accent)}
+.navbdg{position:absolute;top:-5px;right:-11px;background:var(--dang);color:#fff;font-size:9.5px;font-weight:700;
+  min-width:16px;height:16px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+
+/* tiles / stats */
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:13px;box-shadow:var(--sh)}
+.stat .k{font-size:11px;color:var(--mut);font-weight:650;text-transform:uppercase;letter-spacing:.04em}
+.stat .v{font-size:20px;font-weight:750;margin-top:3px;letter-spacing:-.02em}
+.stat .d{font-size:11.5px;color:var(--mut);margin-top:2px}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.tile{background:#fff;border:1px solid var(--line);border-radius:13px;padding:11px 5px;text-align:center;box-shadow:var(--sh);position:relative}
+.tile .ic{font-size:20px;display:block;margin-bottom:5px}
+.tile .t{font-size:10.5px;font-weight:650;color:var(--navy);line-height:1.25}
+.tile .bdg{position:absolute;top:5px;right:7px;background:var(--dang);color:#fff;font-size:9.5px;font-weight:700;
+  min-width:16px;height:16px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+
+/* lists */
+.list{background:#fff;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;box-shadow:var(--sh)}
+.item{padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:11px;align-items:flex-start}
+.item:last-child{border-bottom:none}
+.item .gr{flex:1;min-width:0}
+.item .t1{font-weight:650;font-size:14px}
+.item .t2{font-size:12.5px;color:var(--mut);margin-top:2px}
+.clickable{cursor:pointer} .clickable:active{background:#fafbfe}
+
+/* table */
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+table.tb{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}
+table.tb th{background:#f7f8fc;color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.04em;
+  text-align:left;padding:9px 11px;border-bottom:1px solid var(--line);font-weight:700;position:sticky;top:0}
+table.tb td{padding:9px 11px;border-bottom:1px solid var(--line)}
+table.tb tr:last-child td{border-bottom:none}
+table.tb td.r,table.tb th.r{text-align:right}
+
+/* products */
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
+.prod{background:#fff;border:1px solid var(--line);border-radius:13px;overflow:hidden;box-shadow:var(--sh)}
+.prod .im{aspect-ratio:1/1.08;background:#eef1f8;display:flex;align-items:center;justify-content:center;font-size:30px;color:#b9c2d6;overflow:hidden}
+.prod .im img{width:100%;height:100%;object-fit:cover}
+.prod .in{padding:9px 10px 11px}
+.prod .nm{font-size:13px;font-weight:650;line-height:1.3;height:34px;overflow:hidden}
+.prod .st{font-size:11px;color:var(--mut);margin-top:2px}
+.prod .pr{font-size:14px;font-weight:750;margin-top:5px}
+.sizes{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+.szb{border:1px solid var(--line);border-radius:7px;padding:4px 8px;font-size:11.5px;font-weight:600;background:#fff}
+.szb.on{background:var(--accent);border-color:var(--accent);color:#fff}
+
+/* cart bar */
+.cartbar{position:fixed;bottom:calc(66px + env(safe-area-inset-bottom));left:0;right:0;max-width:520px;margin:0 auto;z-index:45;padding:0 14px}
+.cartbar .in{background:var(--navy);color:#fff;border-radius:13px;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;box-shadow:0 8px 24px rgba(20,33,61,.3)}
+
+/* sheet / modal */
+.ov{position:fixed;inset:0;background:rgba(14,22,42,.5);z-index:100;display:flex;align-items:flex-end;justify-content:center;backdrop-filter:blur(2px)}
+.sheet{background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;max-height:92vh;overflow-y:auto;animation:up .22s ease}
+@keyframes up{from{transform:translateY(26px);opacity:.6}to{transform:none;opacity:1}}
+.sheet .sh{position:sticky;top:0;background:#fff;padding:15px 16px 11px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;z-index:2}
+.sheet .sh h3{margin:0;font-size:16px;flex:1}
+.sheet .sb{padding:15px 16px 24px}
+@media(min-width:600px){.ov{align-items:center}.sheet{border-radius:18px;max-height:88vh}}
+
+/* steps */
+.steps{display:flex;flex-direction:column;gap:0}
+.step{display:flex;gap:11px;position:relative;padding-bottom:16px}
+.step:last-child{padding-bottom:0}
+.step .dot{width:22px;height:22px;border-radius:50%;background:#e6e9f2;color:var(--mut);display:flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:700;flex:none;z-index:2}
+.step.done .dot{background:var(--ok);color:#fff}
+.step.cur .dot{background:var(--accent);color:#fff;box-shadow:0 0 0 4px rgba(47,79,205,.16)}
+.step:not(:last-child):before{content:'';position:absolute;left:10.5px;top:22px;bottom:0;width:1.5px;background:#e6e9f2}
+.step.done:not(:last-child):before{background:var(--ok)}
+.step .st1{font-weight:650;font-size:13.5px} .step .st2{font-size:12px;color:var(--mut)}
+
+/* admin */
+.atabs{display:flex;gap:4px;overflow-x:auto;background:var(--navy2);padding:0 10px 9px;position:sticky;top:62px;z-index:39}
+.atabs button{padding:7px 13px;border-radius:9px;font-size:13px;font-weight:600;color:rgba(255,255,255,.72);white-space:nowrap}
+.atabs button.on{background:rgba(255,255,255,.16);color:#fff}
+.adgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:12px}
+.drop{border:2px dashed var(--line);border-radius:13px;padding:22px 15px;text-align:center;background:#fafbfe;cursor:pointer}
+.drop:hover{border-color:var(--accent);background:#f6f8ff}
+.drop .ic{font-size:26px;display:block;margin-bottom:6px;opacity:.6}
+.mapgrid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;background:var(--navy);color:#fff;padding:11px 17px;border-radius:11px;
+  font-size:13.5px;z-index:200;box-shadow:0 10px 30px rgba(0,0,0,.26);max-width:88%;text-align:center}
+.badge-mode{position:fixed;right:9px;top:9px;z-index:300;font-size:10px;background:rgba(0,0,0,.45);color:#fff;padding:3px 8px;border-radius:7px}
+@media(min-width:720px){.shell.wide .body{padding:18px 20px}.stats{grid-template-columns:repeat(4,1fr)}.pgrid{grid-template-columns:repeat(4,1fr)}}
+
+/* ---- style ordering screen ---- */
+.swrap{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:900px){.swrap{grid-template-columns:270px 1fr;align-items:start}}
+.switchbar{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);padding:10px 12px;margin-bottom:11px}
+.switchbar select{font-weight:650}
+.sdesc{font-size:12.5px;color:var(--mut);line-height:1.5;margin-top:9px;white-space:pre-wrap}
+.thumb{width:40px;height:40px;border-radius:9px;object-fit:cover;background:#eef1f8;flex:none}
+.rangehd{font-size:13px;font-weight:700;color:#6b7691;letter-spacing:.04em;text-transform:uppercase;
+  margin:18px 0 9px;padding-bottom:5px;border-bottom:1px solid var(--line)}
+.chipwrap{display:flex;flex-wrap:wrap;gap:8px}
+.codechip{min-width:62px;text-align:center;padding:7px 10px;border-radius:5px;font-size:13px;font-weight:700;
+  color:#14213d;background:linear-gradient(180deg,#eaf3fb,#cfe3f5);border:1px solid #a9c9e6;
+  box-shadow:0 1px 2px rgba(20,33,61,.12);cursor:pointer;position:relative;letter-spacing:.02em}
+.codechip:hover{background:linear-gradient(180deg,#dcecfa,#b9d6ef)}
+.codechip:active{transform:translateY(1px)}
+.codechip.out{background:#f5e9e9;border-color:#e2b9b9;color:#9c4a44}
+.codechip .rk{position:absolute;top:-6px;left:-6px;background:var(--navy);color:#fff;font-size:9px;font-weight:700;
+  width:16px;height:16px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.codechip .rk.g{background:#c9a227} .codechip .rk.s{background:#8e9bb3} .codechip .rk.b{background:#a9733f}
+.searchbox{display:flex;gap:7px;align-items:center}
+.searchbox input{flex:1;min-width:0}
+#styleSwitch{width:auto;min-width:104px;font-weight:750;font-size:15px;padding:9px 10px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--sh);overflow:hidden}
+.panel .ph{background:#e9eef7;color:var(--navy);font-size:11.5px;font-weight:700;text-transform:uppercase;
+  letter-spacing:.05em;padding:8px 11px;border-bottom:1px solid var(--line);text-align:center}
+.panel .pb{padding:11px}
+.kv{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:13px;border-bottom:1px dashed var(--line)}
+.kv:last-child{border-bottom:none}
+.kv .k{color:var(--mut);font-weight:600} .kv .v{font-weight:750}
+.simg{width:100%;aspect-ratio:3/4;background:#eef1f8;border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:40px;color:#b9c2d6}
+.simg img{width:100%;height:100%;object-fit:cover}
+table.grid{width:100%;border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+table.grid th{background:#dcebf8;color:#14213d;font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.03em;
+  padding:7px 9px;border:1px solid #b9d2ea;text-align:center}
+table.grid th.l{text-align:left}
+table.grid td{padding:6px 9px;border:1px solid #d7e2ee;background:#fff}
+table.grid td.l{text-align:left}
+.szhd{display:inline-block;min-width:38px;background:#fff;border:1px solid #9fc0dd;border-radius:4px;padding:2px 7px;font-weight:750;color:#14213d}
+.qin{width:58px;text-align:center;padding:6px 3px;border-radius:5px;border:1px solid #d9dfea;background:#ffdddd;font-weight:700;
+  font-size:13px;outline:none;-moz-appearance:textfield}
+.qin::-webkit-outer-spin-button,.qin::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.qin:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(47,79,205,.12)}
+.qin.lowstk{background:#f4a0a0;border-color:#d97a7a;color:#4a0f0f}
+.qin.okstk{background:#8fd9b6;border-color:#55b68c;color:#0b3a26}
+.qin.lowstk::placeholder,.qin.okstk::placeholder{color:transparent}
+.qin.filled{box-shadow:0 0 0 2px var(--accent)}
+.stk{font-size:9.5px;color:var(--mut);text-align:center;margin-top:3px;font-weight:700}
+.stk.low{color:var(--dang)} .stk.ok{color:var(--ok)}
+.toprow{display:flex;gap:11px;align-items:center;padding:11px 13px;border-bottom:1px solid var(--line);cursor:pointer}
+.toprow:last-child{border-bottom:none}
+.toprow:hover{background:#f6f8ff}
+.rank{width:26px;height:26px;border-radius:8px;background:var(--navy);color:#fff;display:flex;align-items:center;
+  justify-content:center;font-size:12px;font-weight:750;flex:none}
+.rank.g{background:#c9a227} .rank.s{background:#8e9bb3} .rank.b{background:#a9733f}
+.qin:disabled{background:#f2f4f8;border-color:#e6e9f0}
+.topbtns{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.lnk{display:block;padding:7px 9px;border-bottom:1px solid var(--line);font-size:12.5px;cursor:pointer}
+.lnk:last-child{border-bottom:none}
+.lnk:hover{background:#f5f8ff}
+.lnk b{color:var(--navy)}
+.chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:9px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 13px;font-size:12.5px;font-weight:650;white-space:nowrap}
+.chip.on{background:var(--navy);border-color:var(--navy);color:#fff}
+</style>
+</head>
+<body>
+<div id="modeBadge" class="badge-mode hide"></div>
+
+<!-- ============ LOGIN ============ -->
+<div id="login">
+  <div class="lbox">
+    <div class="lhead">
+      <div class="lmark">&#128722;</div>
+      <h1>Retailer Connect</h1>
+      <p>Orders &middot; Outstanding &middot; Ledger &middot; Delivery</p>
+    </div>
+    <div class="lcard">
+      <div class="tabs2">
+        <button id="tabParty" class="on" onclick="Auth.tab('party')">Retailer</button>
+        <button id="tabAdmin" onclick="Auth.tab('admin')">Admin</button>
+      </div>
+      <div id="loginErr" class="lerr hide"></div>
+      <div class="field">
+        <label class="lbl" id="idLbl">Party Code</label>
+        <input id="luser" class="inp" autocomplete="off" autocapitalize="characters" placeholder="e.g. 1001">
+      </div>
+      <div class="field">
+        <label class="lbl">Password</label>
+        <input id="lpass" class="inp" type="password" autocomplete="off" placeholder="••••••">
+      </div>
+      <button id="loginBtn" class="btn full" onclick="Auth.login()">Sign In</button>
+      <div class="demo" id="demoBox"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app">
+  <div class="shell" id="shell">
+    <div class="top">
+      <div class="avt" id="topAvt">R</div>
+      <div class="ttl" id="topTtl">Home<span class="sub" id="topSub"></span></div>
+      <button class="iconbtn" id="btnBack" onclick="UI.back()" style="display:none">&#8249;</button>
+      <button class="iconbtn" onclick="Auth.logout()" title="Sign out">&#9094;</button>
+    </div>
+    <div id="atabsWrap"></div>
+    <div class="body" id="view"></div>
+  </div>
+  <div class="nav" id="nav"></div>
+  <div id="cartbar"></div>
+</div>
+
+<div id="ovRoot"></div>
+<div id="toastRoot"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script>
+/* =======================================================================
+   Retailer Connect — single-file app
+   Login & user management : Google Sheets (live CSV)
+   All other data          : uploaded / managed from the Admin Dashboard
+   ======================================================================= */
+
+/* ---------------- helpers ---------------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function inr(n){ n=Number(n)||0; const neg=n<0; n=Math.abs(Math.round(n));
+  let s=String(n), last3=s.slice(-3), rest=s.slice(0,-3);
+  if(rest) s=rest.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+last3; else s=last3;
+  return (neg?'-':'')+'₹'+s; }
+function dmy(d){ if(!d) return '—'; const x=new Date(d); if(isNaN(x)) return String(d);
+  return String(x.getDate()).padStart(2,'0')+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+x.getFullYear(); }
+function daysAgo(d){ const x=new Date(d); if(isNaN(x)) return 0; return Math.max(0,Math.floor((Date.now()-x.getTime())/86400000)); }
+function uid(p){ return (p||'id')+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
+function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; $('#toastRoot').appendChild(t);
+  setTimeout(()=>t.remove(),2600); }
+function num(v){ if(v==null||v==='') return 0; const n=parseFloat(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n)?0:n; }
+function confirmBox(msg){ return new Promise(res=>{
+  $('#ovRoot').innerHTML='<div class="ov"><div class="sheet" style="max-width:390px;border-radius:16px">'+
+    '<div class="sb"><div class="b" style="margin-bottom:15px;font-size:15px">'+esc(msg)+'</div>'+
+    '<div class="row"><button class="btn out" id="cbNo">Cancel</button>'+
+    '<button class="btn dang" id="cbYes">Yes, continue</button></div></div></div></div>';
+  document.getElementById('cbNo').onclick=()=>{UI.close();res(false);};
+  document.getElementById('cbYes').onclick=()=>{UI.close();res(true);};
+}); }
+
+/* ---------------- storage layer (db capability, localStorage fallback) -------- */
+const Store = {
+  db:null, ready:false, mem:{},
+  async init(){
+    try{
+      const p = (window.claude && claude.use) ? claude.use('db') : null;
+      const db = p ? await Promise.race([p, new Promise(r=>setTimeout(()=>r(null),9000))]) : null;
+      if(db && db.doc){ this.db = db; }
+    }catch(e){ this.db=null; }
+    this.ready = true;
+    const b=$('#modeBadge');
+    if(!this.db){ b.textContent='local mode'; b.classList.remove('hide'); }
+  },
+  key(p){ return 'rc_'+p.replace(/\//g,'_'); },
+  async get(path, def){
+    if(this.mem[path]!==undefined) return this.mem[path];
+    if(this.db){
+      try{
+        const d = await this.db.doc(path).get();
+        const val = (d && (d.data!==undefined ? d.data : d)) || null;
+        const out = (val && val.v!==undefined) ? val.v : (val||def);
+        this.mem[path]=out===undefined?def:out; return this.mem[path];
+      }catch(e){ this.db=null; const b=$('#modeBadge'); b.textContent='local mode'; b.classList.remove('hide'); }
+    }
+    try{ const raw=localStorage.getItem(this.key(path)); const out = raw? JSON.parse(raw) : def;
+      this.mem[path]=out; return out; }catch(e){ this.mem[path]=def; return def; }
+  },
+  async set(path, value){
+    this.mem[path]=value;
+    if(this.db){
+      try{ await this.db.doc(path).set({v:value, at:Date.now()}); return true; }
+      catch(e){ this.db=null; const b=$('#modeBadge'); b.textContent='local mode'; b.classList.remove('hide'); }
+    }
+    try{ localStorage.setItem(this.key(path), JSON.stringify(value)); }
+    catch(e){ toast('Storage full — large file not saved'); return false; }
+    return true;
+  }
+};
+
+/* ---------------- data model ---------------- */
+const P = {
+  settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
+  ledger:'app/ledger', ledgerReq:'app/ledgerreq',
+  catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo'
+};
+const DB = {};           // in-memory working copy
+async function loadAll(){
+  DB.settings   = await Store.get(P.settings, {sheetUrl:'', adminPass:'', company:'Retailer Connect', stockApi:''});
+  DB.parties    = await Store.get(P.parties, []);
+  DB.outstanding= await Store.get(P.outstanding, []);
+  DB.ledger     = await Store.get(P.ledger, []);
+  DB.ledgerReq  = await Store.get(P.ledgerReq, []);
+  DB.stock      = await Store.get(P.stock, []);
+  DB.sales      = await Store.get(P.sales, []);
+  DB.catalogues = await Store.get(P.catalogues, []);
+  DB.orders     = await Store.get(P.orders, []);
+  DB.issues     = await Store.get(P.issues, []);
+  DB.gr         = await Store.get(P.gr, []);
+  DB.cheques    = await Store.get(P.cheques, []);
+  DB.profiles   = await Store.get(P.profiles, {});
+  DB.styleinfo  = await Store.get(P.styleinfo, {});
+}
+async function save(k){ await Store.set(P[k], DB[k]); }
+
+/* ---------------- auth (Google Sheets) ---------------- */
+const DEMO_USERS = [
+  {code:'1001', name:'Sharma Garments',     pass:'1234', city:'Kanpur',  phone:'98xxxxxx01', role:'party'},
+  {code:'1002', name:'Bombay Collection',   pass:'1234', city:'Lucknow', phone:'98xxxxxx02', role:'party'},
+  {code:'1003', name:'New Fashion Point',   pass:'1234', city:'Agra',    phone:'98xxxxxx03', role:'party'}
+];
+let SESSION = null;
+function demoUsers(){
+  const ps=(DB.parties||[]).filter(p=>p && p.code).map(p=>({code:String(p.code), name:p.name||String(p.code),
+    pass:p.pass||'1234', role:'party', city:p.city||'', phone:p.phone||''}));
+  return ps.length? ps : DEMO_USERS.slice();
+}
+
+const Auth = {
+  mode:'party',
+  tab(m){ this.mode=m; $('#tabParty').classList.toggle('on',m==='party'); $('#tabAdmin').classList.toggle('on',m==='admin');
+    $('#idLbl').textContent = m==='party'?'Party Code':'Admin ID';
+    $('#luser').placeholder = m==='party'?'e.g. 1001':'admin'; $('#loginErr').classList.add('hide'); },
+  err(m){ const e=$('#loginErr'); e.textContent=m; e.classList.remove('hide'); },
+  csvUrl(u){
+    if(!u) return '';
+    u=u.trim();
+    const m=u.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+    if(m){ const gid=(u.match(/[#&?]gid=(\d+)/)||[])[1]||'0';
+      return 'https://docs.google.com/spreadsheets/d/'+m[1]+'/gviz/tq?tqx=out:csv&gid='+gid; }
+    return u;
+  },
+  async fetchUsers(){
+    const url=this.csvUrl(DB.settings.sheetUrl);
+    if(!url) return null;
+    try{
+      const r=await fetch(url,{cache:'no-store'}); if(!r.ok) throw 0;
+      const rows=parseCSV(await r.text()); if(rows.length<2) return null;
+      const hd=rows[0].map(h=>String(h).toLowerCase().trim());
+      const ix=n=>hd.findIndex(h=>h.replace(/[^a-z]/g,'').includes(n));
+      const iC=ix('partycode')>=0?ix('partycode'):ix('code'), iN=ix('name'), iP=ix('password')>=0?ix('password'):ix('pass'),
+            iR=ix('role'), iT=ix('city'), iH=ix('phone'), iA=ix('active');
+      const out=[];
+      for(let i=1;i<rows.length;i++){ const r2=rows[i]; if(!r2||!r2[iC]) continue;
+        if(iA>=0 && String(r2[iA]).toLowerCase().trim()==='no') continue;
+        out.push({code:String(r2[iC]).trim(), name:iN>=0?String(r2[iN]).trim():String(r2[iC]).trim(),
+          pass:iP>=0?String(r2[iP]).trim():'', role:iR>=0?(String(r2[iR]).toLowerCase().trim()||'party'):'party',
+          city:iT>=0?String(r2[iT]).trim():'', phone:iH>=0?String(r2[iH]).trim():''});
+      }
+      return out.length?out:null;
+    }catch(e){ return null; }
+  },
+  async login(){
+    const u=$('#luser').value.trim(), p=$('#lpass').value;
+    if(!u||!p) return this.err('Enter both fields');
+    const btn=$('#loginBtn'); btn.disabled=true; btn.textContent='Checking…';
+    let users = await this.fetchUsers();
+    const live = !!users;
+    if(!users) users = demoUsers();
+    btn.disabled=false; btn.textContent='Sign In';
+
+    if(this.mode==='admin'){
+      const a = users.find(x=>x.role==='admin' && x.code.toLowerCase()===u.toLowerCase() && x.pass===p);
+      if(a || (DB.settings.adminPass && u.toLowerCase()==='admin' && p===DB.settings.adminPass)){
+        SESSION={role:'admin', code:'ADMIN', name:(a&&a.name)||'Administrator', live};
+        DB.parties = users.filter(x=>x.role!=='admin'); await save('parties');
+        return startApp();
+      }
+      return this.err('Invalid admin credentials');
+    }
+    const ul=u.toLowerCase();
+    const f = users.find(x=>x.role!=='admin' && x.pass===p &&
+      (String(x.code).toLowerCase()===ul || String(x.name||'').toLowerCase()===ul));
+    if(!f) return this.err('Invalid party code or password');
+    if(live){ DB.parties = users.filter(x=>x.role!=='admin'); await save('parties'); }
+    SESSION={role:'party', code:f.code, name:f.name, city:f.city, phone:f.phone, live};
+    startApp();
+  },
+  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0;
+    $('#app').style.display='none'; $('#login').style.display='flex';
+    $('#lpass').value=''; $('#luser').value=''; $('#loginErr').classList.add('hide'); }
+};
+
+function parseCSV(text){
+  const rows=[]; let row=[], cur='', q=false;
+  for(let i=0;i<text.length;i++){ const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
+    else { if(c==='"') q=true;
+      else if(c===','){ row.push(cur); cur=''; }
+      else if(c==='\n'){ row.push(cur); rows.push(row); row=[]; cur=''; }
+      else if(c!=='\r') cur+=c; } }
+  if(cur!==''||row.length){ row.push(cur); rows.push(row); }
+  return rows.filter(r=>r.some(c=>String(c).trim()!==''));
+}
+
+/* =================== UI SHELL =================== */
+const CART=[];
+const UI = {
+  page:'home', stack:[], ctx:{},
+  go(p,ctx){ if(this.page!==p) this.stack.push({p:this.page,c:this.ctx}); this.page=p; this.ctx=ctx||{}; this.render(); window.scrollTo(0,0); },
+  back(){ const s=this.stack.pop(); if(s){ this.page=s.p; this.ctx=s.c; this.render(); } },
+  nav(p){ this.stack=[]; this.page=p; this.ctx={}; this.render(); window.scrollTo(0,0); },
+  render(){
+    const isAdmin = SESSION.role==='admin';
+    const defs = isAdmin?ADMIN_PAGES:PARTY_PAGES;
+    const d = defs[this.page] || defs[isAdmin?'aover':'home'];
+    $('#topTtl').innerHTML = esc(d.title)+'<span class="sub">'+esc(d.sub? d.sub():'' )+'</span>';
+    $('#btnBack').style.display = this.stack.length?'flex':'none';
+    $('#view').innerHTML = d.view();
+    this.paintNav(); this.paintCart();
+    if(d.after) d.after();
+  },
+  paintNav(){
+    const isAdmin = SESSION.role==='admin';
+    if(isAdmin){
+      $('#nav').innerHTML=''; $('#nav').style.display='none';
+      $('#shell').classList.add('wide');
+      $('#atabsWrap').innerHTML = '<div class="atabs">'+ADMIN_TABS.map(t=>
+        '<button class="'+(this.page===t[0]?'on':'')+'" onclick="UI.nav(\''+t[0]+'\')">'+esc(t[1])+
+        (t[2]&&t[2]()? ' <span style="opacity:.9">('+t[2]()+')</span>':'')+'</button>').join('')+'</div>';
+      return;
+    }
+    $('#atabsWrap').innerHTML=''; $('#nav').style.display='flex';
+    $('#shell').classList.toggle('wide', this.page==='style');
+    const cq=CART.reduce((a,b)=>a+b.qty,0);
+    const tabs=[['home','&#8962;','Home'],['cart','&#128722;','Cart'],['orders','&#128230;','Orders'],['account','&#128179;','Account']];
+    const root={home:'home',shop:'cart',style:'cart',cart:'cart',orders:'orders',order:'orders',
+      account:'account',outstanding:'account',ledger:'account',cheques:'account',
+      issues:'account',gr:'account',profile:'account'}[this.page]||'home';
+    $('#nav').innerHTML = tabs.map(t=>'<button class="'+(root===t[0]?'on':'')+'" onclick="UI.nav(\''+t[0]+'\')">'+
+      '<span class="ic" style="position:relative;display:inline-block">'+t[1]+
+      (t[0]==='cart'&&cq?'<span class="navbdg">'+cq+'</span>':'')+'</span>'+t[2]+'</button>').join('');
+  },
+  paintCart(){
+    const show = SESSION.role==='party' && CART.length && ['shop','style'].includes(this.page);
+    if(!show){ $('#cartbar').innerHTML=''; return; }
+    const q=CART.reduce((a,b)=>a+b.qty,0), t=CART.reduce((a,b)=>a+b.qty*b.rate,0);
+    $('#cartbar').innerHTML='<div class="cartbar"><div class="in"><div><div class="b">'+q+' pcs &middot; '+inr(t)+'</div>'+
+      '<div class="xs" style="opacity:.75">'+CART.length+' line item(s)</div></div>'+
+      '<button class="btn sm" style="background:#fff;color:var(--navy)" onclick="UI.go(\'cart\')">View Cart &rsaquo;</button></div></div>';
+  },
+  sheet(title, html){
+    $('#ovRoot').innerHTML='<div class="ov" onclick="if(event.target===this)UI.close()"><div class="sheet">'+
+      '<div class="sh"><h3>'+esc(title)+'</h3><button class="iconbtn" style="background:#eef1f8;color:var(--navy)" onclick="UI.close()">&times;</button></div>'+
+      '<div class="sb">'+html+'</div></div></div>';
+  },
+  close(){ $('#ovRoot').innerHTML=''; }
+};
+function setAvatar(){
+  const pr = DB.profiles[SESSION.code]||{};
+  const a=$('#topAvt');
+  if(pr.photo) a.innerHTML='<img src="'+esc(pr.photo)+'" alt="">';
+  else a.textContent=(SESSION.name||'R').trim().charAt(0).toUpperCase();
+}
+
+/* =================== party data helpers =================== */
+const My = {
+  os(){ return DB.outstanding.filter(r=>String(r.party)===String(SESSION.code)); },
+  osTotal(){ return this.os().reduce((a,b)=>a+num(b.amount),0); },
+  overdue(d){ return this.os().filter(r=>(r.days!=null?num(r.days):daysAgo(r.date))>d).reduce((a,b)=>a+num(b.amount),0); },
+  orders(){ return DB.orders.filter(o=>String(o.party)===String(SESSION.code)).sort((a,b)=>b.at-a.at); },
+  issues(){ return DB.issues.filter(i=>String(i.party)===String(SESSION.code)).sort((a,b)=>b.at-a.at); },
+  gr(){ return DB.gr.filter(r=>String(r.party)===String(SESSION.code)); },
+  cheques(){ return DB.cheques.filter(r=>String(r.party)===String(SESSION.code)); },
+  ledger(m,y){ return DB.ledger.filter(r=>String(r.party)===String(SESSION.code) &&
+      (m==null || (new Date(r.date).getMonth()===m && new Date(r.date).getFullYear()===y))); },
+  ledgerReq(m,y){ return DB.ledgerReq.find(r=>String(r.party)===String(SESSION.code)&&r.month===m&&r.year===y); },
+  profile(){ return DB.profiles[SESSION.code]||{}; }
+};
+const ST_FLOW=['Placed','Confirmed','Billed','Dispatched','Delivered'];
+function stPill(s){ const m={Placed:'p-info',Confirmed:'p-info',Billed:'p-warn',Dispatched:'p-warn',Delivered:'p-ok',Cancelled:'p-dang',
+  Open:'p-warn','In Process':'p-info',Resolved:'p-ok',Pending:'p-warn',Received:'p-ok',
+  Sent:'p-ok','In Hand':'p-mut',Deposited:'p-info',Cleared:'p-ok',Bounced:'p-dang'};
+  return '<span class="pill '+(m[s]||'p-mut')+'">'+esc(s)+'</span>'; }
+
+/* =================== PARTY PAGES =================== */
+const PARTY_PAGES = {
+/* ---------- HOME ---------- */
+home:{ title:'Home', sub:()=>SESSION.name,
+  view(){
+    const os=My.osTotal(), od=My.overdue(30), ord=My.orders(), open=My.issues().filter(i=>i.status!=='Resolved').length;
+    const pend=ord.filter(o=>o.status!=='Delivered'&&o.status!=='Cancelled').length;
+    const pr=My.profile();
+    return `
+    <div class="card pad" style="display:flex;gap:13px;align-items:center;margin-bottom:14px">
+      <div class="avt" style="width:52px;height:52px;border-radius:15px;background:#eef1f8;color:var(--navy);font-size:19px">
+        ${pr.photo?'<img src="'+esc(pr.photo)+'">':esc((SESSION.name||'R').charAt(0).toUpperCase())}</div>
+      <div style="flex:1;min-width:0">
+        <div class="b" style="font-size:16px">${esc(SESSION.name)}</div>
+        <div class="sm muted">Code ${esc(SESSION.code)}${SESSION.city?' &middot; '+esc(SESSION.city):''}</div>
+      </div>
+      <button class="btn out sm" onclick="UI.go('profile')">Profile</button>
+    </div>
+    <button class="btn full" style="margin-bottom:14px;padding:13px;font-size:15px" onclick="UI.nav('shop')">&#128722; Place an Order</button>
+    <div class="stats">
+      <div class="stat"><div class="k">Outstanding</div><div class="v num" style="color:${os>0?'var(--dang)':'var(--ok)'}">${inr(os)}</div>
+        <div class="d">${My.os().length} bill(s)</div></div>
+      <div class="stat"><div class="k">Overdue 30d+</div><div class="v num">${inr(od)}</div><div class="d">needs payment</div></div>
+      <div class="stat"><div class="k">Live Orders</div><div class="v num">${pend}</div><div class="d">of ${ord.length} total</div></div>
+      <div class="stat"><div class="k">Open Issues</div><div class="v num">${open}</div><div class="d">with office</div></div>
+    </div>
+    <div class="sec-t">Quick Actions</div>
+    <div class="tiles">
+      ${tile('shop','&#128722;','Order Place')}
+      ${tile('outstanding','&#128181;','Outstanding')}
+      ${tile('ledger','&#128220;','Ledger')}
+      ${tile('issues','&#128172;','Issue Raise',open)}
+      ${tile('shop','&#128200;','Top Styles')}
+      ${tile('orders','&#128666;','Delivery')}
+      ${tile('gr','&#128230;','GR Pending',My.gr().filter(g=>g.status!=='Received').length)}
+      ${tile('cheques','&#129534;','Cheques')}
+    </div>
+    <div class="sec-t">Recent Orders</div>
+    ${ord.length? '<div class="list">'+ord.slice(0,3).map(orderRow).join('')+'</div>'
+      : '<div class="card empty"><span class="ic">&#128230;</span>No orders yet<br><button class="btn sm" style="margin-top:10px" onclick="UI.nav(\'shop\')">Browse Catalogue</button></div>'}
+    `;
+  }, after:setAvatar },
+
+/* ---------- OUTSTANDING ---------- */
+outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
+  view(){
+    const rows=My.os().slice().sort((a,b)=>(num(b.days)||daysAgo(b.date))-(num(a.days)||daysAgo(a.date)));
+    const tot=rows.reduce((a,b)=>a+num(b.amount),0);
+    const bucket=(lo,hi)=>rows.filter(r=>{const d=r.days!=null?num(r.days):daysAgo(r.date); return d>=lo&&(hi==null||d<=hi);})
+                              .reduce((a,b)=>a+num(b.amount),0);
+    return `
+    <div class="card pad" style="background:linear-gradient(135deg,#14213d,#2f4fcd);color:#fff;border:none;margin-bottom:13px">
+      <div class="xs" style="opacity:.8;text-transform:uppercase;letter-spacing:.06em;font-weight:700">Total Outstanding</div>
+      <div style="font-size:30px;font-weight:750;letter-spacing:-.02em" class="num">${inr(tot)}</div>
+      <div class="sm" style="opacity:.82">${rows.length} open bill(s) &middot; as uploaded by office</div>
+      <button class="btn sm" style="background:rgba(255,255,255,.18);margin-top:11px" onclick="UI.go('ledger')">&#128220; View / Request Ledger</button>
+    </div>
+    <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+      <div class="stat"><div class="k">0–15 d</div><div class="v num" style="font-size:15px">${inr(bucket(0,15))}</div></div>
+      <div class="stat"><div class="k">16–30 d</div><div class="v num" style="font-size:15px">${inr(bucket(16,30))}</div></div>
+      <div class="stat"><div class="k">31–60 d</div><div class="v num" style="font-size:15px">${inr(bucket(31,60))}</div></div>
+      <div class="stat"><div class="k">60 d +</div><div class="v num" style="font-size:15px;color:var(--dang)">${inr(bucket(61,null))}</div></div>
+    </div>
+    <div class="sec-t">Bill-wise Detail</div>
+    ${rows.length? '<div class="card tw"><table class="tb"><thead><tr><th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th></tr></thead><tbody>'+
+      rows.map(r=>{const d=r.days!=null?num(r.days):daysAgo(r.date);
+        return '<tr><td class="b">'+esc(r.bill||'—')+'</td><td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
+        '<td class="r b num">'+inr(r.amount)+'</td></tr>';}).join('')+
+      '</tbody></table></div>'
+      : '<div class="card empty"><span class="ic">&#128181;</span>No outstanding uploaded yet</div>'}
+    <div class="xs muted" style="margin:12px 2px">Figures are uploaded by the office. For any mismatch, raise an issue.</div>
+    <button class="btn out full sm" onclick="UI.go('issues')">&#128172; Raise an issue on outstanding</button>
+    `;
+  }},
+
+/* ---------- LEDGER ---------- */
+ledger:{ title:'Ledger', sub:()=>'Request month-wise',
+  view(){
+    const now=new Date(); const yrs=[now.getFullYear(),now.getFullYear()-1,now.getFullYear()-2];
+    const reqs=DB.ledgerReq.filter(r=>String(r.party)===String(SESSION.code)).sort((a,b)=>b.at-a.at);
+    return `
+    <div class="card pad">
+      <div class="b" style="margin-bottom:3px">Request Ledger Statement</div>
+      <div class="sm muted" style="margin-bottom:13px">Choose the period and send the request. The office will send you the statement.</div>
+      <div class="row">
+        <div class="field"><label class="lbl">Month</label>
+          <select id="lgM" class="inp">${MONTHS.map((m,i)=>'<option value="'+i+'" '+(i===now.getMonth()?'selected':'')+'>'+m+'</option>').join('')}</select></div>
+        <div class="field"><label class="lbl">Year</label>
+          <select id="lgY" class="inp">${yrs.map(y=>'<option>'+y+'</option>').join('')}</select></div>
+      </div>
+      <button class="btn full" onclick="Party.requestLedger()">&#128220; Request Ledger</button>
+    </div>
+    <div class="sec-t">My Requests</div>
+    ${reqs.length? '<div class="list">'+reqs.map(r=>`
+      <div class="item">
+        <div class="gr"><div class="t1">${MONTHS[r.month]} ${r.year}</div>
+          <div class="t2">Requested ${dmy(r.at)}${r.status==='Released'?' &middot; office has sent it':''}</div></div>
+        <div>${stPill(r.status==='Released'?'Sent':r.status)}</div></div>`).join('')+'</div>'
+      : '<div class="card empty"><span class="ic">&#128220;</span>No ledger requested yet</div>'}
+    `;
+  }},
+
+/* ---------- CHEQUES ---------- */
+cheques:{ title:'Cheque Entries', sub:()=>SESSION.name,
+  view(){
+    const rows=My.cheques().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const sum=s=>rows.filter(r=>r.status===s).reduce((a,b)=>a+num(b.amount),0);
+    return `
+    <div class="stats">
+      <div class="stat"><div class="k">In Hand</div><div class="v num" style="font-size:17px">${inr(sum('In Hand'))}</div></div>
+      <div class="stat"><div class="k">Cleared</div><div class="v num" style="font-size:17px;color:var(--ok)">${inr(sum('Cleared'))}</div></div>
+    </div>
+    <div class="sec-t">All Cheques</div>
+    ${rows.length?'<div class="card tw"><table class="tb"><thead><tr><th>Cheque No</th><th>Bank</th><th>Date</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>'+
+      rows.map(r=>'<tr><td class="b">'+esc(r.cheque||'—')+'</td><td>'+esc(r.bank||'—')+'</td><td>'+dmy(r.date)+'</td>'+
+      '<td class="r b num">'+inr(r.amount)+'</td><td>'+stPill(r.status||'In Hand')+'</td></tr>').join('')+'</tbody></table></div>'
+      :'<div class="card empty"><span class="ic">&#129534;</span>No cheque entries uploaded</div>'}
+    `;
+  }},
+
+/* ---------- GR PENDING ---------- */
+gr:{ title:'GR Pending', sub:()=>'Transport receipts',
+  view(){
+    const rows=My.gr().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const pend=rows.filter(r=>r.status!=='Received');
+    return `
+    <div class="card pad" style="margin-bottom:13px">
+      <div class="spread"><div><div class="b">${pend.length} GR pending</div>
+      <div class="sm muted">Submit GR to office to clear freight / claim</div></div>
+      <div class="b num" style="font-size:19px">${inr(pend.reduce((a,b)=>a+num(b.amount),0))}</div></div>
+    </div>
+    ${rows.length?'<div class="list">'+rows.map(r=>`
+      <div class="item"><div class="gr">
+        <div class="t1">Bill ${esc(r.bill||'—')} &middot; ${esc(r.transport||'Transport')}</div>
+        <div class="t2">GR ${esc(r.grno||'—')} &middot; ${dmy(r.date)} &middot; ${inr(r.amount)}</div>
+      </div><div>${stPill(r.status||'Pending')}</div></div>`).join('')+'</div>'
+      :'<div class="card empty"><span class="ic">&#128230;</span>Nothing pending</div>'}
+    `;
+  }},
+
+/* ---------- PROFILE ---------- */
+profile:{ title:'My Profile', sub:()=>SESSION.name,
+  view(){
+    const pr=My.profile();
+    return `
+    <div class="card pad" style="text-align:center">
+      <div style="width:104px;height:104px;border-radius:28px;background:#eef1f8;margin:0 auto 12px;overflow:hidden;
+        display:flex;align-items:center;justify-content:center;font-size:36px;color:var(--navy);font-weight:700">
+        ${pr.photo?'<img src="'+esc(pr.photo)+'" style="width:100%;height:100%;object-fit:cover">':esc((SESSION.name||'R').charAt(0).toUpperCase())}</div>
+      <div class="b" style="font-size:17px">${esc(SESSION.name)}</div>
+      <div class="sm muted">Party Code ${esc(SESSION.code)}</div>
+      <input type="file" id="pphoto" accept="image/*" class="hide" onchange="Party.photo(this)">
+      <div class="row" style="margin-top:13px">
+        <button class="btn sec sm" onclick="document.getElementById('pphoto').click()">&#128247; ${pr.photo?'Change':'Add'} Photo</button>
+        ${pr.photo?'<button class="btn out sm" onclick="Party.rmPhoto()">Remove</button>':''}
+      </div>
+      <div class="xs muted" style="margin-top:9px">Shop photo or your own picture</div>
+    </div>
+    <div class="sec-t">Shop Details</div>
+    <div class="card pad">
+      <div class="field"><label class="lbl">Shop / Party Name</label><input class="inp" value="${esc(SESSION.name)}" disabled></div>
+      <div class="row">
+        <div class="field"><label class="lbl">Contact No</label><input id="pfPhone" class="inp" value="${esc(pr.phone||SESSION.phone||'')}"></div>
+        <div class="field"><label class="lbl">City</label><input id="pfCity" class="inp" value="${esc(pr.city||SESSION.city||'')}"></div>
+      </div>
+      <div class="field"><label class="lbl">Address</label><textarea id="pfAddr" class="inp">${esc(pr.addr||'')}</textarea></div>
+      <div class="field"><label class="lbl">GSTIN</label><input id="pfGst" class="inp" value="${esc(pr.gst||'')}"></div>
+      <button class="btn full" onclick="Party.saveProfile()">Save Details</button>
+      <div class="xs muted" style="margin-top:9px">Name and login are controlled by the office (Google Sheet).</div>
+    </div>`;
+  }, after:setAvatar },
+
+/* ---------- ACCOUNT ---------- */
+account:{ title:'Account', sub:()=>SESSION.name,
+  view(){
+    const open=My.issues().filter(i=>i.status!=='Resolved').length;
+    const os=My.osTotal(), od=My.overdue(30);
+    const L=(p,ic,t,sub,b)=>`<div class="item clickable" onclick="UI.go('${p}')"><div style="font-size:20px;width:26px;text-align:center">${ic}</div>
+      <div class="gr"><div class="t1">${t}</div><div class="t2">${sub}</div></div>
+      ${b?'<span class="pill p-dang">'+b+'</span>':''}<div class="muted">&rsaquo;</div></div>`;
+    return `
+    <div class="stats" style="margin-bottom:14px">
+      <div class="stat"><div class="k">Outstanding</div><div class="v num" style="color:${os>0?'var(--dang)':'var(--ok)'}">${inr(os)}</div>
+        <div class="d">${My.os().length} bill(s)</div></div>
+      <div class="stat"><div class="k">Overdue 30d+</div><div class="v num">${inr(od)}</div><div class="d">needs payment</div></div>
+    </div>
+    <div class="list">
+      ${L('outstanding','&#128181;','Outstanding','Bill-wise, with ageing buckets','')}
+      ${L('ledger','&#128220;','Ledger','Request statement month-wise','')}
+      ${L('cheques','&#129534;','Cheque Entries','Cheques received by office','')}
+      ${L('gr','&#128230;','GR Pending','Transport receipts pending',My.gr().filter(g=>g.status!=='Received').length)}
+      ${L('issues','&#128172;','Issue Raise','Complaints &amp; queries to office',open)}
+      ${L('profile','&#128100;','My Profile','Photo &amp; shop details','')}
+    </div>
+    <div class="card pad" style="margin-top:14px">
+      <div class="sm muted">Signed in as <b>${esc(SESSION.name)}</b> (${esc(SESSION.code)})<br>
+      Logins ${SESSION.live?'verified live from Google Sheet':'running on demo users'}</div>
+      <button class="btn out full sm" style="margin-top:11px" onclick="Auth.logout()">Sign Out</button>
+    </div>`;
+  }}
+};
+function tile(p,ic,t,badge){ return '<div class="tile clickable" onclick="UI.go(\''+p+'\')">'+(badge?'<span class="bdg">'+badge+'</span>':'')+
+  '<span class="ic">'+ic+'</span><span class="t">'+t+'</span></div>'; }
+function orderRow(o){ return '<div class="item clickable" onclick="UI.go(\'order\',{id:\''+o.id+'\'})"><div class="gr">'+
+  '<div class="t1">'+esc(o.id)+'</div><div class="t2">'+dmy(o.at)+' &middot; '+o.items.length+' item(s) &middot; '+inr(o.total)+'</div></div>'+
+  '<div>'+stPill(o.status)+'</div></div>'; }
+
+/* ---------- ORDER PLACE / STOCK ---------- */
+const Stk = {
+  rows(style){ return DB.stock.filter(r=>r.style===style); },
+  materials(style){
+    const seen={}, out=[];
+    this.rows(style).forEach(r=>{ if(seen[r.material]) return;
+      seen[r.material]=1; out.push({material:r.material, colour:r.colour||'—', pack:r.packcode||'',
+        rate:num(r.rate), product:r.product||'', range:r.range||''}); });
+    return out;
+  },
+  sizes(style){
+    const z=[...new Set(this.rows(style).map(r=>String(r.size)))];
+    return z.sort((a,b)=>{ const na=parseFloat(a), nb=parseFloat(b);
+      if(!isNaN(na)&&!isNaN(nb)) return na-nb; return String(a).localeCompare(String(b)); });
+  },
+  cell(material,size){ return DB.stock.find(r=>r.material===material && String(r.size)===String(size)); },
+  info(style){ const r=this.rows(style)[0]; return r? {code:style, name:r.product||style, range:r.range||'',
+    rate:num(r.rate)} : {code:style, name:style, range:'', rate:0}; },
+  styleList(){
+    const seen={}, out=[];
+    DB.stock.forEach(r=>{ if(seen[r.style]){ seen[r.style].qty+=num(r.qty); return; }
+      seen[r.style]={code:r.style, name:r.product||r.style, range:r.range||'', rate:num(r.rate), qty:num(r.qty)};
+      out.push(seen[r.style]); });
+    return out;
+  },
+  has(style){ return DB.stock.some(r=>r.style===style); },
+  styleQty(style){ return this.rows(style).reduce((a,b)=>a+num(b.qty),0); }
+};
+const Sales = {
+  periods(){ return [...new Set(DB.sales.map(r=>r.period).filter(Boolean))].sort(); },
+  forParty(code){ return DB.sales.filter(r=>String(r.party)===String(code)); },
+  top(code, n){
+    const rows=this.forParty(code); const per=this.periods();
+    const base=per.length?per[0]:null;
+    const m={};
+    rows.forEach(r=>{ const k=r.style; m[k]=m[k]||{style:k, total:0, by:{}};
+      m[k].total+=num(r.qty); m[k].by[r.period||'-']=(m[k].by[r.period||'-']||0)+num(r.qty); });
+    return Object.values(m)
+      .sort((a,b)=>(b.by[base]||b.total)-(a.by[base]||a.total) || b.total-a.total)
+      .filter(x=>x.total>0 || (x.by[base]||0)>0)
+      .slice(0, n||10);
+  }
+};
+
+function chip(st, rank){
+  const out = st.qty<=0;
+  return '<button class="codechip'+(out?' out':'')+'" title="'+esc(st.code+' · '+st.name+' — '+st.qty+' pcs in stock')+'" '+
+    'onclick="UI.go(\'style\',{code:\''+esc(st.code)+'\'})">'+
+    esc(st.code)+'</button>';
+}
+PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
+  view(){
+    const top=Sales.top(SESSION.code,10), per=Sales.periods();
+    const all=Stk.styleList();
+    const topChips=top.map((t,i)=>{
+      const st=all.find(x=>x.code===t.style);
+      if(!st) return '<button class="codechip out" title="'+esc(t.style+' — not in the current stock file')+'" '+
+        'style="opacity:.5;cursor:not-allowed">'+esc(t.style)+'</button>';
+      return chip(st, i+1);
+    }).join('');
+    return `
+    <div class="card pad" style="margin-bottom:13px">
+      <div class="searchbox">
+        <input class="inp" id="stySearch" placeholder="Enter Style No" value="${esc(UI.ctx.q||'')}"
+          oninput="Party.searchStyles()" onkeydown="if(event.key==='Enter')Party.jumpStyle()">
+        <button class="btn sm" onclick="Party.jumpStyle()">&#128269;</button>
+      </div>
+      <div class="spread xs muted" style="margin-top:9px">
+        <span>${DB.settings.stockAsOf?'Stock as on <b>'+dmy(DB.settings.stockAsOf)+'</b>':'Stock not uploaded'}</span>
+        <span>${all.length} styles</span></div>
+      <div id="styResults" style="margin-top:10px"></div>
+    </div>
+
+    <div class="rangehd">Your Top 10 Styles${per.length?' &middot; '+esc(per[0]):''}</div>
+    ${top.length? '<div class="chipwrap">'+topChips+'</div>'
+      : '<div class="xs muted">No purchase history uploaded yet</div>'}
+
+    ${(()=>{ const byR={}; all.forEach(st=>{ const r=st.range||'—'; (byR[r]=byR[r]||[]).push(st); });
+      return Object.keys(byR).sort().map(r=>{
+        const list=byR[r].sort((a,b)=>String(a.code).localeCompare(String(b.code)));
+        const open=(UI.ctx.exp||{})[r], show=open?list:list.slice(0,10), more=list.length-show.length;
+        const extra=(lbl)=>'<button class="codechip" style="background:#eef1f8;border-color:#d4dbe8;color:var(--mut)" onclick="Party.expandRange(\''+esc(r)+'\')">'+lbl+'</button>';
+        return '<div class="rangehd">'+esc(r)+'</div><div class="chipwrap">'+show.map(st=>chip(st)).join('')+
+          '</div>'; }).join(''); })()}
+    `;
+  }};
+
+function styleSelect(cur){
+  const byR={};
+  Stk.styleList().forEach(st=>{ const r=st.range||'—'; (byR[r]=byR[r]||[]).push(st); });
+  return '<select class="inp" id="styleSwitch" onchange="Party.switchStyle(this.value)">'+
+    Object.keys(byR).sort().map(r=>'<optgroup label="'+esc(r)+'">'+
+      byR[r].sort((a,b)=>String(a.code).localeCompare(String(b.code))).map(st=>
+        '<option value="'+esc(st.code)+'"'+(st.code===cur?' selected':'')+'>'+esc(st.code)+'</option>').join('')+'</optgroup>').join('')+
+    '</select>';
+}
+PARTY_PAGES.style = { title:'Order Entry', sub:()=>UI.ctx.code||'',
+  view(){
+    const code=UI.ctx.code, mats=Stk.materials(code), sizes=Stk.sizes(code), info=Stk.info(code);
+    const si=(DB.styleinfo||{})[code]||{};
+    if(!mats.length) return '<div class="card empty"><span class="ic">&#128230;</span>This style is not in the current stock file</div>';
+    const mine=Sales.forParty(SESSION.code).filter(r=>r.style===code);
+    return `
+    <div class="topbtns">
+      <button class="btn sec sm" onclick="UI.back()">&lsaquo; Back</button>
+      <button class="btn sm" onclick="Party.addStyleToOrder('${esc(code)}')">&#10133; Add To Order</button>
+      <button class="btn out sm" onclick="UI.go('cart')">&#128722; Cart (${CART.reduce((a,b)=>a+b.qty,0)})</button>
+      <button class="btn out sm" onclick="Party.resetStyle()">Reset</button>
+    </div>
+    <div class="switchbar">
+      <div style="display:flex;align-items:center;gap:11px;flex-wrap:wrap">
+        <div><div class="lbl" style="margin-bottom:4px">Style No</div>${styleSelect(code)}</div>
+        <div style="flex:1;min-width:0">
+          <div class="b" style="font-size:15px">${esc(info.name)}</div>
+          <div class="xs muted">${esc(info.range||'—')} &middot; ${Stk.styleQty(code)} pcs in stock</div>
+        </div>
+      </div>
+    </div>
+    <div class="swrap">
+      <div>
+        <div class="panel"><div class="pb">
+          <div class="simg">${si.img?'<img src="'+esc(si.img)+'" alt="">':'<div class="xs muted" style="text-align:center;padding:14px">No catalogue image<br>for this style yet</div>'}</div>
+          <div style="margin-top:10px">
+            <div class="kv"><span class="k">Style #</span><span class="v">${esc(info.code)}</span></div>
+            <div class="kv"><span class="k">Style Name</span><span class="v">${esc(info.name)}</span></div>
+            <div class="kv"><span class="k">Range</span><span class="v">${esc(info.range||'—')}</span></div>
+          </div>
+          ${si.desc?'<div class="sdesc">'+esc(si.desc)+'</div>':''}
+        </div></div>
+        <div class="panel" style="margin-top:11px"><div class="pb">
+          <div class="kv"><span class="k">Order Value</span><span class="v num" id="svVal">${inr(0)}</span></div>
+          <div class="kv"><span class="k">Total Qty (Pcs)</span><span class="v num" id="svPcs">0</span></div>
+          <div class="kv"><span class="k">Stock in this Style</span><span class="v num">${Stk.styleQty(code)}</span></div>
+        </div></div>
+      </div>
+
+      <div class="panel"><div class="tw">
+        <table class="grid"><thead>
+          <tr><th rowspan="2" class="l">Material Code</th><th rowspan="2" class="l">Colour</th><th rowspan="2">Packs</th>
+              <th rowspan="2">Rate</th><th colspan="${Math.max(1,sizes.length)}">Sizes and Quantity</th></tr>
+          <tr>${sizes.map(z=>'<th><span class="szhd">'+esc(z)+'</span></th>').join('')||'<th>—</th>'}</tr>
+        </thead><tbody>
+          ${mats.map((m,mi)=>`<tr>
+            <td class="l b">${esc(m.material)}</td>
+            <td class="l">${esc(m.colour)}</td>
+            <td>${esc(m.pack||'—')}</td>
+            <td class="b num">${inr(m.rate)}</td>
+            ${sizes.map(z=>{ const c=Stk.cell(m.material,z);
+              const q=c?num(c.qty):0, low=q<5;
+              return '<td><input class="qin '+(low?'lowstk':'okstk')+'" id="q_'+mi+'_'+esc(z)+'" inputmode="numeric" value="" oninput="Party.recalc()">'+
+                '</td>'; }).join('')||'<td></td>'}
+          </tr>`).join('')}
+        </tbody></table>
+      </div>
+      </div>
+    </div>`;
+  }, after(){ Party.recalc(); } };
+
+PARTY_PAGES.cart = { title:'Cart', sub:()=>CART.reduce((a,b)=>a+b.qty,0)+' pcs',
+  view(){
+    if(!CART.length) return '<div class="card empty"><span class="ic">&#128722;</span>Your cart is empty<br>'+
+      '<span class="xs">Pick a style from Order Place and add quantities</span><br>'+
+      '<button class="btn sm" style="margin-top:12px" onclick="UI.nav(\'shop\')">Start an Order</button></div>';
+    const tot=CART.reduce((a,b)=>a+b.qty*b.rate,0), q=CART.reduce((a,b)=>a+b.qty,0);
+    return `<div class="list">${CART.map((c,i)=>`
+      <div class="item"><div class="gr"><div class="t1">${esc(c.material||c.name)}</div>
+        <div class="t2">${esc(c.name||'')} &middot; ${esc(c.colour||'')} &middot; Size ${esc(c.size)} &middot; ${c.qty} pcs &times; ${inr(c.rate)}</div></div>
+        <div class="right"><div class="b num">${inr(c.qty*c.rate)}</div>
+        <button class="btn xs out" style="margin-top:5px" onclick="Party.rmCart(${i})">Remove</button></div></div>`).join('')}</div>
+    <button class="btn out full sm" style="margin-top:11px" onclick="UI.nav('shop')">&#10133; Add more styles</button>
+    <div class="card pad" style="margin-top:13px">
+      <div class="spread"><span class="muted">Total Quantity (Pcs)</span><span class="b">${q}</span></div>
+      <hr class="sep">
+      <div class="spread"><span class="b">Order Value</span><span class="b num" style="font-size:19px">${inr(tot)}</span></div>
+      <div class="field" style="margin-top:12px"><label class="lbl">Remarks for office</label>
+        <textarea id="ordRem" class="inp" placeholder="Delivery preference, transport, urgency"></textarea></div>
+      <button class="btn full" onclick="Party.placeOrder()">&#9989; Place Order</button>
+      <div class="xs muted" style="margin-top:9px">The order reaches the office dashboard straight away.</div>
+    </div>`;
+  }};
+
+PARTY_PAGES.orders = { title:'My Orders', sub:()=>My.orders().length+' total',
+  view(){
+    const o=My.orders();
+    if(!o.length) return '<div class="card empty"><span class="ic">&#128230;</span>No orders yet<br>'+
+      '<button class="btn sm" style="margin-top:10px" onclick="UI.nav(\'shop\')">Place your first order</button></div>';
+    const live=o.filter(x=>x.status!=='Delivered'&&x.status!=='Cancelled');
+    const done=o.filter(x=>x.status==='Delivered'||x.status==='Cancelled');
+    return (live.length?'<div class="sec-t">Current Orders</div><div class="list">'+live.map(orderRow).join('')+'</div>':'')+
+           (done.length?'<div class="sec-t">Previous Orders</div><div class="list">'+done.map(orderRow).join('')+'</div>':'');
+  }};
+
+PARTY_PAGES.order = { title:'Order Detail', sub:()=>UI.ctx.id||'',
+  view(){
+    const o=DB.orders.find(x=>x.id===UI.ctx.id); if(!o) return '<div class="empty">Not found</div>';
+    const idx=ST_FLOW.indexOf(o.status);
+    return `
+    <div class="card pad" style="margin-bottom:13px">
+      <div class="spread"><div><div class="b" style="font-size:16px">${esc(o.id)}</div>
+        <div class="sm muted">Placed ${dmy(o.at)} &middot; ${o.items.reduce((a,b)=>a+b.qty,0)} pcs &middot; ${inr(o.total)}</div></div>${stPill(o.status)}</div>
+    </div>
+    <div class="card pad" style="margin-bottom:13px">
+      <div class="b" style="margin-bottom:12px">Billing &amp; Delivery Status</div>
+      <div class="steps">${ST_FLOW.map((s,i)=>`
+        <div class="step ${o.status==='Cancelled'?'':i<idx?'done':i===idx?'cur':''}">
+          <div class="dot">${i<idx?'&#10003;':i+1}</div>
+          <div><div class="st1">${s}</div><div class="st2">${esc(stNote(o,s))}</div></div></div>`).join('')}</div>
+      ${o.note?'<div class="card pad sm" style="margin-top:11px;background:#f6f8ff"><b>Office note:</b> '+esc(o.note)+'</div>':''}
+    </div>
+    <div class="sec-t">Items</div>
+    <div class="card tw"><table class="tb"><thead><tr><th>Material Code</th><th>Colour</th><th>Size</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Value</th></tr></thead><tbody>
+      ${o.items.map(i=>'<tr><td class="b">'+esc(i.material||i.style||'')+'<div class="xs muted">'+esc(i.name||'')+'</div></td>'+
+        '<td>'+esc(i.colour||'-')+'</td><td>'+esc(i.size)+'</td><td class="r">'+i.qty+'</td>'+
+        '<td class="r num">'+inr(i.rate)+'</td><td class="r b num">'+inr(i.qty*i.rate)+'</td></tr>').join('')}
+      <tr><td colspan="5" class="r b">Total</td><td class="r b num">${inr(o.total)}</td></tr>
+    </tbody></table></div>
+    ${o.remarks?'<div class="card pad" style="margin-top:13px"><div class="lbl">Your remarks</div><div class="sm">'+esc(o.remarks)+'</div></div>':''}
+    <button class="btn out full sm" style="margin-top:13px" onclick="UI.go('issues',{about:'${esc(o.id)}'})">&#128172; Raise issue on this order</button>`;
+  }};
+function stNote(o,s){
+  if(s==='Billed' && o.billNo) return 'Bill '+o.billNo+(o.billDate?' - '+dmy(o.billDate):'');
+  if(s==='Dispatched' && o.transport) return o.transport+(o.grno?' - GR '+o.grno:'');
+  if(s==='Delivered' && o.deliveredOn) return 'Delivered '+dmy(o.deliveredOn);
+  if(s==='Confirmed' && o.confirmedOn) return 'Confirmed '+dmy(o.confirmedOn);
+  if(s==='Placed') return dmy(o.at);
+  const i=ST_FLOW.indexOf(s), c=ST_FLOW.indexOf(o.status);
+  return i<c?'Completed':i===c?'In progress':'Pending';
+}
+
+PARTY_PAGES.issues = { title:'Issue Raise', sub:()=>'Goes to the office',
+  view(){
+    const list=My.issues();
+    return `
+    <div class="card pad" style="margin-bottom:13px">
+      <div class="b" style="margin-bottom:11px">Raise a new issue</div>
+      <div class="row">
+        <div class="field"><label class="lbl">Category</label>
+          <select id="isCat" class="inp">${['Outstanding','Billing','Delivery','Quality','Payment / Cheque','GR / Transport','Order','Other']
+            .map(c=>'<option>'+c+'</option>').join('')}</select></div>
+        <div class="field"><label class="lbl">Reference (optional)</label>
+          <input id="isRef" class="inp" placeholder="Bill / Order no" value="${esc(UI.ctx.about||'')}"></div>
+      </div>
+      <div class="field"><label class="lbl">Subject</label><input id="isSub" class="inp" placeholder="Short subject"></div>
+      <div class="field"><label class="lbl">Details</label><textarea id="isMsg" class="inp" placeholder="Explain the issue"></textarea></div>
+      <button class="btn full" onclick="Party.raise()">Submit to Office</button>
+    </div>
+    <div class="sec-t">My Issues</div>
+    ${list.length?'<div class="list">'+list.map(i=>`
+      <div class="item clickable" onclick="Party.viewIssue('${i.id}')"><div class="gr">
+        <div class="t1">${esc(i.subject)}</div>
+        <div class="t2">${esc(i.category)}${i.ref?' &middot; '+esc(i.ref):''} &middot; ${dmy(i.at)}${i.reply?' &middot; office replied':''}</div>
+      </div><div>${stPill(i.status)}</div></div>`).join('')+'</div>'
+      :'<div class="card empty"><span class="ic">&#128172;</span>No issues raised</div>'}`;
+  }};
+
+/* ---------- party actions ---------- */
+const Party = {
+  recalc(){
+    const code=UI.ctx.code; if(!code) return;
+    const mats=Stk.materials(code), sizes=Stk.sizes(code);
+    let val=0, pcs=0;
+    mats.forEach((m,mi)=>{ sizes.forEach(z=>{
+      const el=document.getElementById('q_'+mi+'_'+z); if(!el) return;
+      const q=Math.max(0,parseInt(el.value)||0);
+      el.classList.toggle('filled', q>0);
+      val+=q*m.rate; pcs+=q; }); });
+    const set=(id,v)=>{const e=document.getElementById(id); if(e) e.textContent=v;};
+    set('svVal',inr(val)); set('svPcs',pcs);
+  },
+  expandRange(r){ UI.ctx.exp=UI.ctx.exp||{}; UI.ctx.exp[r]=!UI.ctx.exp[r]; UI.render(); },
+  switchStyle(code){ if(!code) return; UI.ctx.code=code; UI.render(); window.scrollTo(0,0); },
+  resetStyle(){
+    const code=UI.ctx.code, mats=Stk.materials(code), sizes=Stk.sizes(code);
+    mats.forEach((m,mi)=>sizes.forEach(z=>{ const el=document.getElementById('q_'+mi+'_'+z);
+      if(el){ el.value=''; el.classList.remove('filled'); } }));
+    this.recalc();
+  },
+  addStyleToOrder(code){
+    const mats=Stk.materials(code), sizes=Stk.sizes(code), info=Stk.info(code);
+    let added=0, over=[];
+    mats.forEach((m,mi)=>{ sizes.forEach(z=>{
+      const el=document.getElementById('q_'+mi+'_'+z); if(!el) return;
+      const q=Math.max(0,parseInt(el.value)||0); if(!q) return;
+      const c=Stk.cell(m.material,z), stq=c?num(c.qty):0;
+      if(q>stq) over.push(m.material+' / '+z);
+      const ex=CART.find(x=>x.material===m.material && x.size===z);
+      if(ex) ex.qty+=q;
+      else CART.push({material:m.material, style:code, name:info.name, colour:m.colour,
+        pack:m.pack||'', size:z, qty:q, rate:m.rate, stock:stq});
+      added+=q; }); });
+    if(!added) return toast('Enter quantity first');
+    this.resetStyle();
+    toast(added+' pcs added'+(over.length?' ('+over.length+' line(s) above stock)':''));
+    UI.render();
+  },
+  searchStyles(){
+    const el=document.getElementById('stySearch'); if(!el) return;
+    UI.ctx.q=el.value;
+    const q=el.value.trim().toLowerCase(), box=document.getElementById('styResults');
+    if(!box) return;
+    if(!q){ box.innerHTML=''; return; }
+    const f=Stk.styleList().filter(st=>String(st.code).toLowerCase().includes(q)||
+      String(st.name).toLowerCase().includes(q)||String(st.range).toLowerCase().includes(q)).slice(0,30);
+    box.innerHTML = f.length? '<div class="chipwrap">'+f.map(st=>chip(st)).join('')+'</div>'
+      : '<div class="xs muted">No style matches “'+esc(q)+'”</div>';
+  },
+  rmCart(i){ CART.splice(i,1); UI.render(); },
+  jumpStyle(){
+    const el=document.getElementById('stySearch'); if(!el) return;
+    const q=el.value.trim().toLowerCase();
+    const hit=Stk.styleList().find(st=>String(st.code).toLowerCase()===q) ||
+              Stk.styleList().find(st=>String(st.code).toLowerCase().startsWith(q));
+    if(hit) UI.go('style',{code:hit.code}); else toast('No style found');
+  },
+  async placeOrder(){
+    if(!CART.length) return;
+    const o={ id:'ORD'+String(Date.now()).slice(-7), party:SESSION.code, partyName:SESSION.name,
+      at:Date.now(), items:CART.map(c=>({...c})), total:CART.reduce((a,b)=>a+b.qty*b.rate,0),
+      status:'Placed', remarks:($('#ordRem')&&$('#ordRem').value||'').trim() };
+    DB.orders.push(o); await save('orders'); CART.length=0;
+    UI.stack=[]; UI.go('order',{id:o.id}); toast('Order placed — office notified');
+  },
+  async requestLedger(){
+    const m=parseInt($('#lgM').value), y=parseInt($('#lgY').value);
+    if(DB.ledgerReq.find(r=>String(r.party)===String(SESSION.code)&&r.month===m&&r.year===y))
+      return toast('Already requested for this period');
+    DB.ledgerReq.push({id:uid('lr'),party:SESSION.code,partyName:SESSION.name,month:m,year:y,at:Date.now(),status:'Requested'});
+    await save('ledgerReq'); UI.render(); toast('Ledger requested for '+MONTHS[m]+' '+y);
+  },
+  viewIssue(id){
+    const i=DB.issues.find(x=>x.id===id); if(!i) return;
+    UI.sheet(i.subject, `
+      <div class="spread" style="margin-bottom:11px">${stPill(i.status)}<span class="xs muted">${dmy(i.at)}</span></div>
+      <div class="lbl">Category</div><div class="sm" style="margin-bottom:10px">${esc(i.category)}${i.ref?' · Ref '+esc(i.ref):''}</div>
+      <div class="lbl">Your message</div><div class="card pad sm" style="margin-bottom:12px">${esc(i.message)}</div>
+      ${i.reply?'<div class="lbl">Office reply</div><div class="card pad sm" style="background:var(--okbg);border-color:#c9ebdc">'+esc(i.reply)+'</div>'
+        :'<div class="xs muted">Awaiting reply from office.</div>'}`);
+  },
+  async photo(inp){
+    const f=inp.files&&inp.files[0]; if(!f) return;
+    const data=await shrink(f,420);
+    DB.profiles[SESSION.code]={...(DB.profiles[SESSION.code]||{}), photo:data};
+    await save('profiles'); UI.render(); toast('Profile photo updated');
+  },
+  async rmPhoto(){ const p=DB.profiles[SESSION.code]||{}; delete p.photo; DB.profiles[SESSION.code]=p;
+    await save('profiles'); UI.render(); },
+  async saveProfile(){
+    DB.profiles[SESSION.code]={...(DB.profiles[SESSION.code]||{}),
+      phone:$('#pfPhone').value.trim(), city:$('#pfCity').value.trim(),
+      addr:$('#pfAddr').value.trim(), gst:$('#pfGst').value.trim()};
+    await save('profiles'); toast('Details saved');
+  },
+  async raise(){
+    const s=$('#isSub').value.trim(), m=$('#isMsg').value.trim();
+    if(!s||!m) return toast('Enter subject and details');
+    DB.issues.push({id:uid('iss'),party:SESSION.code,partyName:SESSION.name,category:$('#isCat').value,
+      ref:$('#isRef').value.trim(),subject:s,message:m,status:'Open',at:Date.now(),reply:''});
+    await save('issues'); UI.render(); toast('Issue sent to office');
+  }
+};
+function shrink(file,max){
+  return new Promise(res=>{ const fr=new FileReader();
+    fr.onload=()=>{ const im=new Image();
+      im.onload=()=>{ const sc=Math.min(1,max/Math.max(im.width,im.height));
+        const c=document.createElement('canvas'); c.width=im.width*sc; c.height=im.height*sc;
+        c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+        res(c.toDataURL('image/jpeg',0.82)); };
+      im.onerror=()=>res(fr.result); im.src=fr.result; };
+    fr.readAsDataURL(file); });
+}
+
+/* =================== ADMIN =================== */
+const ADMIN_TABS=[
+  ['aover','Overview',null],
+  ['aorders','Orders',()=>DB.orders.filter(o=>o.status==='Placed').length],
+  ['aissues','Issues',()=>DB.issues.filter(i=>i.status!=='Resolved').length],
+  ['aledger','Ledger Req',()=>DB.ledgerReq.filter(r=>r.status==='Requested').length],
+  ['aupload','Data Uploads',null],
+  ['acat','Catalogue',null],
+  ['aparties','Parties',null],
+  ['aset','Settings',null]
+];
+const DATASETS={
+  outstanding:{label:'Outstanding (All OS)',icon:'&#128181;',key:'outstanding',
+    fields:[['party','Party Code',1],['bill','Bill No',0],['date','Bill Date',0],['days','Days',0],['amount','Amount',1]]},
+  ledger:{label:'Ledger Entries',icon:'&#128220;',key:'ledger',
+    fields:[['party','Party Code',1],['date','Date',1],['particulars','Particulars',0],['voucher','Voucher No',0],['debit','Debit',0],['credit','Credit',0]]},
+  gr:{label:'GR Pending',icon:'&#128230;',key:'gr',
+    fields:[['party','Party Code',1],['bill','Bill No',0],['date','Date',0],['transport','Transport',0],['grno','GR No',0],['amount','Amount',0],['status','Status',0]]},
+  cheques:{label:'Cheque Entry',icon:'&#129534;',key:'cheques',
+    fields:[['party','Party Code',1],['cheque','Cheque No',0],['bank','Bank',0],['date','Date',0],['amount','Amount',0],['status','Status',0]]},
+  stock:{label:'Daily Stock / Material Master',icon:'&#128230;',key:'stock',
+    fields:[['material','Material Code (Item Desc)',1],['style','Style',0],['product','Product Desc',0],
+            ['range','Range',0],['colour','Colour Desc',0],['size','Size',1],['rate','Rate / Cost Price',0],['qty','Cur Qty.',1]]},
+  sales:{label:'Party Style-wise Sales',icon:'&#128200;',key:'sales',
+    fields:[['party','Customer Code',1],['partyname','Customer Name',0],['style','Style Code',1],['qty','Net Qty',0],['value','Net Value',0]]}
+};
+const ADMIN_PAGES={
+aover:{ title:'Admin Dashboard', sub:()=>DB.settings.company||'Retailer Connect',
+  view(){
+    const os=DB.outstanding.reduce((a,b)=>a+num(b.amount),0);
+    const nOrd=DB.orders.filter(o=>o.status==='Placed').length;
+    const nIss=DB.issues.filter(i=>i.status!=='Resolved').length;
+    const nLed=DB.ledgerReq.filter(r=>r.status==='Requested').length;
+    return `
+    <div class="stats">
+      <div class="stat"><div class="k">Total Outstanding</div><div class="v num">${inr(os)}</div><div class="d">${DB.outstanding.length} bills</div></div>
+      <div class="stat"><div class="k">New Orders</div><div class="v num" style="color:${nOrd?'var(--accent)':''}">${nOrd}</div><div class="d">${DB.orders.length} total</div></div>
+      <div class="stat"><div class="k">Open Issues</div><div class="v num" style="color:${nIss?'var(--dang)':''}">${nIss}</div><div class="d">${DB.issues.length} total</div></div>
+      <div class="stat"><div class="k">Ledger Requests</div><div class="v num">${nLed}</div><div class="d">pending release</div></div>
+    </div>
+    <div class="sec-t">Needs your action</div>
+    <div class="adgrid">
+      ${actCard('aorders','&#128230;','Confirm new orders',nOrd+' order(s) waiting')}
+      ${actCard('aissues','&#128172;','Reply to issues',nIss+' open')}
+      ${actCard('aledger','&#128220;','Release ledgers',nLed+' request(s)')}
+      ${actCard('aupload','&#8679;','Upload fresh data','OS, ledger, GR, cheques')}
+    </div>
+    <div class="sec-t">Latest Orders</div>
+    ${DB.orders.length?'<div class="card tw"><table class="tb"><thead><tr><th>Order</th><th>Party</th><th>Date</th><th class="r">Value</th><th>Status</th><th></th></tr></thead><tbody>'+
+      DB.orders.slice().sort((a,b)=>b.at-a.at).slice(0,8).map(o=>'<tr><td class="b">'+esc(o.id)+'</td><td>'+esc(o.partyName)+'</td>'+
+      '<td>'+dmy(o.at)+'</td><td class="r num">'+inr(o.total)+'</td><td>'+stPill(o.status)+'</td>'+
+      '<td class="r"><button class="btn xs out" onclick="Admin.order(\''+o.id+'\')">Open</button></td></tr>').join('')+'</tbody></table></div>'
+      :'<div class="card empty"><span class="ic">&#128230;</span>No orders yet</div>'}`;
+  }},
+
+aorders:{ title:'Orders', sub:()=>DB.orders.length+' total',
+  view(){
+    const f=UI.ctx.f||'All';
+    const list=DB.orders.slice().sort((a,b)=>b.at-a.at).filter(o=>f==='All'||o.status===f);
+    return `<div style="display:flex;gap:7px;overflow-x:auto;padding-bottom:11px">
+      ${['All',...ST_FLOW,'Cancelled'].map(s=>'<button class="szb '+(f===s?'on':'')+'" onclick="UI.ctx.f=\''+s+'\';UI.render()">'+s+
+        ' ('+(s==='All'?DB.orders.length:DB.orders.filter(o=>o.status===s).length)+')</button>').join('')}</div>
+    ${list.length?'<div class="card tw"><table class="tb"><thead><tr><th>Order</th><th>Party</th><th>Date</th><th class="r">Pcs</th><th class="r">Value</th><th>Bill No</th><th>Status</th><th></th></tr></thead><tbody>'+
+      list.map(o=>'<tr><td class="b">'+esc(o.id)+'</td><td>'+esc(o.partyName)+'<div class="xs muted">'+esc(o.party)+'</div></td>'+
+      '<td>'+dmy(o.at)+'</td><td class="r">'+o.items.reduce((a,b)=>a+b.qty,0)+'</td><td class="r b num">'+inr(o.total)+'</td>'+
+      '<td>'+esc(o.billNo||'—')+'</td><td>'+stPill(o.status)+'</td>'+
+      '<td class="r"><button class="btn xs" onclick="Admin.order(\''+o.id+'\')">Manage</button></td></tr>').join('')+'</tbody></table></div>'
+      :'<div class="card empty"><span class="ic">&#128230;</span>No orders in this status</div>'}`;
+  }},
+
+aissues:{ title:'Issues', sub:()=>DB.issues.filter(i=>i.status!=='Resolved').length+' open',
+  view(){
+    const list=DB.issues.slice().sort((a,b)=>b.at-a.at);
+    return list.length? '<div class="list">'+list.map(i=>`
+      <div class="item clickable" onclick="Admin.issue('${i.id}')"><div class="gr">
+        <div class="t1">${esc(i.subject)}</div>
+        <div class="t2">${esc(i.partyName)} (${esc(i.party)}) &middot; ${esc(i.category)}${i.ref?' &middot; '+esc(i.ref):''} &middot; ${dmy(i.at)}</div></div>
+      <div>${stPill(i.status)}</div></div>`).join('')+'</div>'
+      :'<div class="card empty"><span class="ic">&#128172;</span>No issues raised</div>';
+  }},
+
+aledger:{ title:'Ledger Requests', sub:()=>'',
+  view(){
+    const list=DB.ledgerReq.slice().sort((a,b)=>b.at-a.at);
+    return list.length? '<div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Period</th><th>Requested</th><th class="r">Entries</th><th>Status</th><th></th></tr></thead><tbody>'+
+      list.map(r=>{const n=DB.ledger.filter(x=>String(x.party)===String(r.party)&&new Date(x.date).getMonth()===r.month&&new Date(x.date).getFullYear()===r.year).length;
+        return '<tr><td class="b">'+esc(r.partyName)+'<div class="xs muted">'+esc(r.party)+'</div></td>'+
+        '<td>'+MONTHS[r.month]+' '+r.year+'</td><td>'+dmy(r.at)+'</td><td class="r">'+n+'</td><td>'+stPill(r.status)+'</td>'+
+        '<td class="r">'+(r.status==='Requested'
+          ? '<button class="btn xs ok" onclick="Admin.releaseLedger(\''+r.id+'\')">Mark Sent</button>'
+          : '<button class="btn xs out" onclick="Admin.unrelease(\''+r.id+'\')">Undo</button>')+'</td></tr>';}).join('')+'</tbody></table></div>'
+      :'<div class="card empty"><span class="ic">&#128220;</span>No ledger requests</div>';
+  }},
+
+aupload:{ title:'Data Uploads', sub:()=>'Excel / CSV',
+  view(){
+    return `<div class="card pad" style="margin-bottom:14px;background:#f6f8ff;border-color:#d7e0fb">
+      <div class="b">Upload from here, not from Google Sheets</div>
+      <div class="sm muted">Only logins &amp; user management come from the Google Sheet. Outstanding, ledger, GR, cheques and products are uploaded here — each upload replaces the previous data for that set.</div></div>
+    <div class="adgrid">
+      ${Object.keys(DATASETS).map(k=>{const d=DATASETS[k];
+        return `<div class="card pad">
+          <div class="spread"><div><div class="b">${d.icon} ${esc(d.label)}</div>
+            <div class="xs muted">${DB[d.key].length} row(s) loaded</div></div></div>
+          <div class="drop" style="margin-top:11px;padding:16px" onclick="document.getElementById('f_${k}').click()">
+            <span class="ic">&#8679;</span><div class="sm b">Choose Excel / CSV</div>
+            <div class="xs muted">.xlsx .xls .csv</div></div>
+          <input type="file" id="f_${k}" class="hide" accept=".xlsx,.xls,.csv" onchange="Upload.pick('${k}',this)">
+          <div class="row" style="margin-top:9px">
+            <button class="btn out xs" onclick="Admin.preview('${k}')">Preview</button>
+            <button class="btn out xs" onclick="Admin.clearSet('${k}')">Clear</button>
+          </div>
+          <div class="xs muted" style="margin-top:7px">Columns: ${d.fields.map(f=>f[1]+(f[2]?'*':'')).join(', ')}</div>
+        </div>`;}).join('')}
+    </div>`;
+  }},
+
+acat:{ title:'Catalogue', sub:()=>DB.catalogues.length+' book(s)',
+  view(){
+    return `<div class="adgrid">
+      <div class="card pad">
+        <div class="b">Add Catalogue (PDF)</div>
+        <div class="xs muted" style="margin-bottom:10px">Parties see the PDF and can shop style-wise from it.</div>
+        <div class="field"><label class="lbl">Catalogue Name</label><input id="cName" class="inp" placeholder="e.g. Winter 2026 — Mens"></div>
+        <div class="field"><label class="lbl">Season / Note</label><input id="cSeason" class="inp" placeholder="Optional"></div>
+        <div class="drop" onclick="document.getElementById('cPdf').click()"><span class="ic">&#128213;</span>
+          <div class="sm b" id="cPdfName">Choose PDF file</div><div class="xs muted">or paste a link below</div></div>
+        <input type="file" id="cPdf" class="hide" accept="application/pdf" onchange="Admin.pdfPicked(this)">
+        <div class="field" style="margin-top:10px"><label class="lbl">Or PDF link</label><input id="cUrl" class="inp" placeholder="https://…"></div>
+        <button class="btn full" onclick="Admin.addCatalogue()">Add Catalogue</button>
+      </div>
+      <div class="card pad">
+        <div class="b">Style Catalogue Image &amp; Description</div>
+        <div class="xs muted" style="margin-bottom:10px">What the party sees on the order entry page for that style.</div>
+        <div class="field"><label class="lbl">Style</label>
+          <select id="siStyle" class="inp" onchange="Admin.loadStyleInfo()">
+            <option value="">— choose a style —</option>
+            ${Stk.styleList().sort((a,b)=>String(a.code).localeCompare(String(b.code)))
+              .map(st=>'<option value="'+esc(st.code)+'">'+esc(st.code)+' · '+esc(st.name)+((DB.styleinfo||{})[st.code]?' ✓':'')+'</option>').join('')}
+          </select></div>
+        <div class="field"><label class="lbl">Catalogue Image</label>
+          <input type="file" id="siImg" accept="image/*" class="inp" style="padding:8px"></div>
+        <div class="field"><label class="lbl">Description</label>
+          <textarea id="siDesc" class="inp" placeholder="Fabric, fit, pack content, any selling note…"></textarea></div>
+        <div class="row"><button class="btn" onclick="Admin.saveStyleInfo()">Save</button>
+          <button class="btn out" onclick="Admin.clearStyleInfo()">Remove</button></div>
+        <div id="siPrev" style="margin-top:10px"></div>
+      </div>
+      <div class="card pad">
+        <div class="b">Stock File</div>
+        <div class="xs muted" style="margin-bottom:11px">The daily Stock Balance export is the style master — material code, style, range, colour, size, rate and Cur Qty. all come from it. Upload it from <b>Data Uploads &rsaquo; Daily Stock</b>.</div>
+        <div class="kv"><span class="k">Stock as on</span><span class="v">${DB.settings.stockAsOf?dmy(DB.settings.stockAsOf):'— not uploaded —'}</span></div>
+        <div class="kv"><span class="k">Material rows</span><span class="v">${DB.stock.length}</span></div>
+        <div class="kv"><span class="k">Styles</span><span class="v">${Stk.styleList().length}</span></div>
+        <div class="kv"><span class="k">Total pcs in stock</span><span class="v">${DB.stock.reduce((a,b)=>a+num(b.qty),0)}</span></div>
+        <button class="btn sec full" style="margin-top:11px" onclick="UI.nav('aupload')">Go to Data Uploads</button>
+      </div>
+    </div>
+    <div class="sec-t">Catalogues</div>
+    ${DB.catalogues.length?'<div class="list">'+DB.catalogues.map(c=>`
+      <div class="item"><div style="font-size:20px">&#128213;</div><div class="gr">
+        <div class="t1">${esc(c.name)}</div><div class="t2">${esc(c.season||'')}${c.url?' &middot; PDF attached':' &middot; no file'}</div></div>
+      ${c.url?'<a class="btn xs out" href="'+esc(c.url)+'" target="_blank" rel="noopener">Open</a>':''}
+      <button class="btn xs out" onclick="Admin.delCat('${c.id}')">Delete</button></div>`).join('')+'</div>'
+      :'<div class="card empty"><span class="ic">&#128213;</span>No catalogue uploaded</div>'}
+    <div class="sec-t">Styles in Stock (${Stk.styleList().length})</div>
+    ${DB.stock.length?'<div class="card tw"><table class="tb"><thead><tr><th>Style</th><th>Product</th><th>Range</th><th class="r">Materials</th><th class="r">Sizes</th><th class="r">Rate</th><th class="r">Stock Pcs</th></tr></thead><tbody>'+
+      Stk.styleList().sort((a,b)=>b.qty-a.qty).map(st=>'<tr><td class="b">'+esc(st.code)+'</td><td>'+esc(st.name)+'</td><td>'+esc(st.range)+'</td>'+
+      '<td class="r">'+Stk.materials(st.code).length+'</td><td class="r">'+Stk.sizes(st.code).join('/')+'</td>'+
+      '<td class="r num">'+inr(st.rate)+'</td><td class="r b '+(st.qty<5?'':'')+'">'+st.qty+'</td></tr>').join('')+'</tbody></table></div>'
+      :'<div class="card empty"><span class="ic">&#128230;</span>No stock uploaded yet</div>'}`;
+  }},
+
+aparties:{ title:'Parties', sub:()=>DB.parties.length+' retailers',
+  view(){
+    return `<div class="card pad" style="margin-bottom:13px;background:#f6f8ff;border-color:#d7e0fb">
+      <div class="sm"><b>Logins are managed in Google Sheets.</b> Add / remove a party or change a password in the sheet — it applies at next sign-in. ${SESSION.live?'<span class="pill p-ok" style="margin-left:6px">Sheet connected</span>':'<span class="pill p-warn" style="margin-left:6px">Demo users</span>'}</div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn out sm" onclick="UI.nav('aset')">Sheet settings</button>
+        <button class="btn sec sm" onclick="Admin.syncParties()">Create logins from sales data</button></div></div>
+    <div class="card tw"><table class="tb"><thead><tr><th>Code</th><th>Party Name</th><th>City</th><th>Phone</th><th class="r">Outstanding</th><th class="r">Orders</th><th class="r">Issues</th></tr></thead><tbody>
+      ${DB.parties.map(p=>{const os=DB.outstanding.filter(o=>String(o.party)===String(p.code)).reduce((a,b)=>a+num(b.amount),0);
+        return '<tr><td class="b">'+esc(p.code)+'</td><td>'+esc(p.name)+'</td><td>'+esc(p.city||'—')+'</td><td>'+esc(p.phone||'—')+'</td>'+
+        '<td class="r num">'+inr(os)+'</td><td class="r">'+DB.orders.filter(o=>String(o.party)===String(p.code)).length+'</td>'+
+        '<td class="r">'+DB.issues.filter(i=>String(i.party)===String(p.code)).length+'</td></tr>';}).join('')}
+    </tbody></table></div>`;
+  }},
+
+aset:{ title:'Settings', sub:()=>'',
+  view(){
+    return `<div class="adgrid">
+      <div class="card pad">
+        <div class="b" style="margin-bottom:4px">Google Sheet — Logins &amp; Users</div>
+        <div class="xs muted" style="margin-bottom:11px">Share the sheet as <b>Anyone with the link — Viewer</b>, then paste its URL. Required columns: <b>Party Code, Name, Password</b>. Optional: Role (party/admin), City, Phone, Active.</div>
+        <div class="field"><label class="lbl">Sheet URL</label><input id="stSheet" class="inp" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(DB.settings.sheetUrl||'')}"></div>
+        <div class="row"><button class="btn sec" onclick="Admin.testSheet()">Test Connection</button>
+        <button class="btn" onclick="Admin.saveSettings()">Save</button></div>
+        <div id="sheetTest" class="xs muted" style="margin-top:9px"></div>
+      </div>
+      <div class="card pad">
+        <div class="b" style="margin-bottom:4px">Daily Board &mdash; Stock Link</div>
+        <div class="xs muted" style="margin-bottom:11px">Paste the Godown Daily Board web-app URL (the <b>/exec</b> link). The app then reads the evening stock Excel from there every time it opens &mdash; nobody uploads it twice.</div>
+        <div class="field"><label class="lbl">Stock API URL</label>
+          <input id="stApi" class="inp" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(DB.settings.stockApi||'')}"></div>
+        <div class="row"><button class="btn sec" onclick="Admin.saveSettings()">Save</button>
+          <button class="btn" onclick="pullStockFromBoard(true)">Pull stock now</button></div>
+        <div class="xs muted" style="margin-top:9px">
+          ${DB.settings.stockAsOf?'Stock as on <b>'+dmy(DB.settings.stockAsOf)+'</b>'+(DB.settings.stockFile?' &middot; '+esc(DB.settings.stockFile):''):'No stock pulled yet'}
+          &middot; ${DB.stock.length} rows</div>
+      </div>
+      <div class="card pad">
+        <div class="b" style="margin-bottom:11px">General</div>
+        <div class="field"><label class="lbl">Company Name</label><input id="stCo" class="inp" value="${esc(DB.settings.company||'')}"></div>
+        <div class="field"><label class="lbl">Fallback Admin Password</label><input id="stPass" class="inp" value="${esc(DB.settings.adminPass||'')}"></div>
+        <button class="btn full" onclick="Admin.saveSettings()">Save Settings</button>
+      </div>
+      <div class="card pad">
+        <div class="b" style="margin-bottom:6px">Sample Data</div>
+        <div class="xs muted" style="margin-bottom:11px">Loads demo outstanding, ledger, styles, GR and cheques for the 3 demo parties so you can test every screen.</div>
+        <button class="btn sec full" onclick="Admin.seed()">Load Sample Data</button>
+        <button class="btn out full sm" style="margin-top:9px" onclick="Admin.wipe()">Clear All Data</button>
+      </div>
+    </div>`;
+  }}
+};
+function actCard(p,ic,t,s){ return '<div class="card pad clickable" onclick="UI.nav(\''+p+'\')">'+
+  '<div style="font-size:22px">'+ic+'</div><div class="b" style="margin-top:6px">'+t+'</div><div class="sm muted">'+s+'</div></div>'; }
+
+/* ---------------- admin actions ---------------- */
+const Admin = {
+  order(id){
+    const o=DB.orders.find(x=>x.id===id); if(!o) return;
+    UI.sheet('Order '+o.id, `
+      <div class="spread" style="margin-bottom:12px"><div><div class="b">${esc(o.partyName)}</div>
+        <div class="sm muted">${esc(o.party)} &middot; ${dmy(o.at)}</div></div>${stPill(o.status)}</div>
+      <div class="tw card" style="margin-bottom:13px"><table class="tb"><thead><tr><th>Material Code</th><th>Colour</th><th>Size</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Value</th></tr></thead><tbody>
+        ${o.items.map(i=>'<tr><td class="b">'+esc(i.material||i.style||'')+'</td><td>'+esc(i.colour||'—')+'</td><td>'+esc(i.size)+'</td><td class="r">'+i.qty+'</td><td class="r num">'+inr(i.rate)+'</td><td class="r b num">'+inr(i.qty*i.rate)+'</td></tr>').join('')}
+        <tr><td colspan="5" class="r b">Total</td><td class="r b num">${inr(o.total)}</td></tr></tbody></table></div>
+      ${o.remarks?'<div class="lbl">Party remarks</div><div class="card pad sm" style="margin-bottom:13px">'+esc(o.remarks)+'</div>':''}
+      <div class="field"><label class="lbl">Status</label>
+        <select id="oSt" class="inp">${[...ST_FLOW,'Cancelled'].map(s=>'<option '+(o.status===s?'selected':'')+'>'+s+'</option>').join('')}</select></div>
+      <div class="row"><div class="field"><label class="lbl">Bill No</label><input id="oBill" class="inp" value="${esc(o.billNo||'')}"></div>
+        <div class="field"><label class="lbl">Bill Date</label><input id="oBillD" type="date" class="inp" value="${esc(o.billDate||'')}"></div></div>
+      <div class="row"><div class="field"><label class="lbl">Transport</label><input id="oTr" class="inp" value="${esc(o.transport||'')}"></div>
+        <div class="field"><label class="lbl">GR No</label><input id="oGr" class="inp" value="${esc(o.grno||'')}"></div></div>
+      <div class="field"><label class="lbl">Note to party</label><textarea id="oRem" class="inp">${esc(o.note||'')}</textarea></div>
+      <button class="btn full" onclick="Admin.saveOrder('${o.id}')">Update Order</button>`);
+  },
+  async saveOrder(id){
+    const o=DB.orders.find(x=>x.id===id); if(!o) return;
+    o.status=$('#oSt').value; o.billNo=$('#oBill').value.trim(); o.billDate=$('#oBillD').value;
+    o.transport=$('#oTr').value.trim(); o.grno=$('#oGr').value.trim(); o.note=$('#oRem').value.trim();
+    if(o.status==='Confirmed'&&!o.confirmedOn) o.confirmedOn=Date.now();
+    if(o.status==='Delivered'&&!o.deliveredOn) o.deliveredOn=Date.now();
+    await save('orders'); UI.close(); UI.render(); toast('Order updated — party can see it now');
+  },
+  issue(id){
+    const i=DB.issues.find(x=>x.id===id); if(!i) return;
+    UI.sheet(i.subject, `
+      <div class="spread" style="margin-bottom:11px"><div><div class="b">${esc(i.partyName)}</div>
+        <div class="sm muted">${esc(i.party)} &middot; ${esc(i.category)}${i.ref?' &middot; Ref '+esc(i.ref):''} &middot; ${dmy(i.at)}</div></div>${stPill(i.status)}</div>
+      <div class="lbl">Message</div><div class="card pad sm" style="margin-bottom:13px">${esc(i.message)}</div>
+      <div class="field"><label class="lbl">Reply to party</label><textarea id="isRep" class="inp">${esc(i.reply||'')}</textarea></div>
+      <div class="field"><label class="lbl">Status</label>
+        <select id="isSt" class="inp">${['Open','In Process','Resolved'].map(s=>'<option '+(i.status===s?'selected':'')+'>'+s+'</option>').join('')}</select></div>
+      <button class="btn full" onclick="Admin.saveIssue('${i.id}')">Send Reply</button>`);
+  },
+  async saveIssue(id){
+    const i=DB.issues.find(x=>x.id===id); if(!i) return;
+    i.reply=$('#isRep').value.trim(); i.status=$('#isSt').value;
+    await save('issues'); UI.close(); UI.render(); toast('Reply sent to party');
+  },
+  async releaseLedger(id){ const r=DB.ledgerReq.find(x=>x.id===id); if(!r) return;
+    r.status='Released'; r.releasedAt=Date.now(); await save('ledgerReq'); UI.render(); toast('Marked as sent'); },
+  async unrelease(id){ const r=DB.ledgerReq.find(x=>x.id===id); if(!r) return;
+    r.status='Requested'; await save('ledgerReq'); UI.render(); },
+  preview(k){
+    const d=DATASETS[k], rows=DB[d.key];
+    if(!rows.length) return toast('Nothing uploaded yet');
+    const cols=d.fields.map(f=>f[0]);
+    UI.sheet(d.label+' — '+rows.length+' rows',
+      '<div class="tw"><table class="tb"><thead><tr>'+d.fields.map(f=>'<th>'+esc(f[1])+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.slice(0,80).map(r=>'<tr>'+cols.map(c=>'<td>'+esc(Array.isArray(r[c])?r[c].join('/'):r[c]==null?'':r[c])+'</td>').join('')+'</tr>').join('')+
+      '</tbody></table></div>'+(rows.length>80?'<div class="xs muted" style="margin-top:9px">Showing first 80 of '+rows.length+'</div>':''));
+  },
+  async clearSet(k){ const d=DATASETS[k];
+    if(!await confirmBox('Clear all '+d.label+' data?')) return;
+    DB[d.key]=[]; await save(d.key); UI.render(); toast(d.label+' cleared'); },
+  pdfPicked(inp){ const f=inp.files&&inp.files[0]; if(f) $('#cPdfName').textContent=f.name; },
+  async addCatalogue(){
+    const name=$('#cName').value.trim(); if(!name) return toast('Enter catalogue name');
+    let url=$('#cUrl').value.trim();
+    const f=$('#cPdf').files&&$('#cPdf').files[0];
+    if(f && !url){
+      try{
+        const assets = (window.claude&&claude.use)? await claude.use('assets') : null;
+        if(assets){ const up=await assets.upload(f); url=up.url; }
+        else { if(f.size>3.5e6){ toast('PDF too large for local mode — paste a link instead'); }
+               else url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f);}); }
+      }catch(e){ toast('PDF upload failed — paste a link instead'); }
+    }
+    DB.catalogues.push({id:uid('cat'),name,season:$('#cSeason').value.trim(),url:url||'',at:Date.now()});
+    await save('catalogues'); UI.render(); toast('Catalogue added');
+  },
+  async delCat(id){ if(!await confirmBox('Delete this catalogue?')) return;
+    DB.catalogues=DB.catalogues.filter(c=>c.id!==id); await save('catalogues'); UI.render(); },
+  loadStyleInfo(){
+    const c=$('#siStyle').value, si=(DB.styleinfo||{})[c]||{};
+    $('#siDesc').value = si.desc||'';
+    $('#siPrev').innerHTML = si.img? '<img src="'+esc(si.img)+'" style="max-width:150px;border-radius:10px;border:1px solid var(--line)">'
+      : '<div class="xs muted">No image saved for this style</div>';
+  },
+  async saveStyleInfo(){
+    const c=$('#siStyle').value; if(!c) return toast('Choose a style first');
+    const cur=(DB.styleinfo||{})[c]||{};
+    let img=cur.img||'';
+    const f=$('#siImg').files&&$('#siImg').files[0];
+    if(f){
+      try{
+        const assets=(window.claude&&claude.use)? await claude.use('assets') : null;
+        if(assets){ const up=await assets.upload(f); img=up.url; }
+        else img=await shrink(f,700);
+      }catch(e){ img=await shrink(f,700); }
+    }
+    DB.styleinfo[c]={img, desc:$('#siDesc').value.trim()};
+    await save('styleinfo'); UI.render(); toast('Saved for '+c);
+  },
+  async clearStyleInfo(){
+    const c=$('#siStyle').value; if(!c) return;
+    if(!await confirmBox('Remove image and description for '+c+'?')) return;
+    delete DB.styleinfo[c]; await save('styleinfo'); UI.render(); toast('Removed');
+  },
+  async syncParties(){
+    const m={};
+    DB.sales.forEach(r=>{ if(r.party) m[String(r.party)]=r.partyname||String(r.party); });
+    const have={}; (DB.parties||[]).forEach(p=>have[String(p.code)]=p);
+    let added=0;
+    Object.keys(m).forEach(code=>{ if(have[code]) return;
+      DB.parties.push({code, name:m[code], pass:'1234', role:'party', city:'', phone:''}); added++; });
+    await save('parties'); UI.render();
+    toast(added?added+' party login(s) created (password 1234)':'All parties already have logins');
+  },
+  async saveSettings(){
+    DB.settings.sheetUrl=$('#stSheet')?$('#stSheet').value.trim():DB.settings.sheetUrl;
+    if($('#stApi')) DB.settings.stockApi=$('#stApi').value.trim();
+    if($('#stCo')) DB.settings.company=$('#stCo').value.trim();
+    if($('#stPass')) DB.settings.adminPass=$('#stPass').value.trim();
+    await save('settings'); toast('Settings saved');
+  },
+  async testSheet(){
+    const el=$('#sheetTest'); el.textContent='Testing…';
+    DB.settings.sheetUrl=$('#stSheet').value.trim(); await save('settings');
+    const u=await Auth.fetchUsers();
+    if(!u){ el.innerHTML='<span style="color:var(--dang)">Could not read the sheet. Check it is shared as “Anyone with the link — Viewer” and has Party Code / Name / Password columns.</span>'; return; }
+    DB.parties=u.filter(x=>x.role!=='admin'); await save('parties');
+    el.innerHTML='<span style="color:var(--ok)">Connected — '+u.length+' user(s) found ('+DB.parties.length+' retailers).</span>';
+  },
+  async wipe(){
+    if(!await confirmBox('Clear ALL uploaded data (outstanding, ledger, orders, issues, catalogue)? Logins are not affected.')) return;
+    ['outstanding','ledger','ledgerReq','stock','sales','catalogues','orders','issues','gr','cheques'].forEach(k=>DB[k]=[]);
+    DB.styleinfo={};
+    DB.profiles={};
+    for(const k of ['outstanding','ledger','ledgerReq','stock','sales','catalogues','orders','issues','gr','cheques','profiles','styleinfo']) await save(k);
+    UI.render(); toast('All data cleared');
+  },
+  async seed(){ await seedDemo(); UI.render(); toast('Sample data loaded'); }
+};
+
+/* ---------------- upload + column mapping ---------------- */
+const Upload = {
+  pending:null,
+  async pick(key, inp){
+    const f=inp.files&&inp.files[0]; if(!f) return; inp.value='';
+    let rows=[];
+    try{
+      if(/\.csv$/i.test(f.name)){ rows=parseCSV(await f.text()); }
+      else if(window.XLSX){
+        const buf=await f.arrayBuffer();
+        const wb=XLSX.read(buf,{type:'array',cellDates:true});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        rows=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+      } else { return toast('Excel reader unavailable — save the file as CSV'); }
+    }catch(e){ return toast('Could not read that file'); }
+    rows=rows.filter(r=>r && r.some(c=>String(c).trim()!==''));
+    if(rows.length<2) return toast('File looks empty');
+    let hi=0;
+    for(let i=0;i<Math.min(rows.length,25);i++){
+      const filled=rows[i].filter(c=>String(c).trim()!=='').length;
+      if(filled>=3){ hi=i; break; } }
+    this.pending={key, head:rows[hi].map(h=>String(h).trim()), rows:rows.slice(hi+1)};
+    this.mapUI();
+  },
+  guess(label, head){
+    const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
+    const want=norm(label).replace('comma','');
+    let i=head.findIndex(h=>norm(h)===want);
+    if(i<0) i=head.findIndex(h=>norm(h).includes(want)||want.includes(norm(h))&&norm(h).length>2);
+    if(i<0){
+      const alias={partycode:['party','code','account','ledgername','customer'],
+        materialcodeitemdesc:['itemdesc','material','item','articlecode','barcodedesc'],
+        curqty:['curqty','qty','quantity','balqty','closingqty','stock'],
+        ratecostprice:['costprice','rate','price','mrp'],
+        colourdesc:['colourdesc','colordesc','colour','color','shade'],
+        productdesc:['productdesc','product','itemdescription','category'],
+        customercode:['customercode','partycode','code','customer'],
+        customername:['customername','partyname','name','customer'],
+        stylecode:['stylecode','style','styleno'],
+        netqty:['netqty','qty','quantity'],netvalue:['netvalue','value','amount','netamt'],billno:['invoice','bill','docno','voucherno'],
+        billdate:['date'],amount:['amt','balance','outstanding','pending','value','netamount'],days:['day','age','ageing'],
+        particulars:['narration','description','details'],debit:['dr'],credit:['cr'],
+        chequeno:['cheque','chqno','instrument'],bank:['bankname'],grno:['gr','lrno','lr'],transport:['transporter','courier'],
+        productname:['item','style','product','description'],stylecode:['style','sku','itemcode'],category:['segment','division','brand'],
+        mrp:['price','rate'],rate:['price','netrate'],sizes:['size'],imageurl:['image','img','photo'],status:['stat']};
+      const k=norm(label).replace('comma',''); const al=alias[k]||[];
+      for(const a of al){ i=head.findIndex(h=>norm(h).includes(a)); if(i>=0) break; }
+    }
+    return i;
+  },
+  mapUI(){
+    const {key,head,rows}=this.pending; const d=DATASETS[key];
+    UI.sheet('Map columns — '+d.label, `
+      <div class="sm muted" style="margin-bottom:12px">${rows.length} data row(s) found. Match your file's columns to the fields below. * is required.</div>
+      <div class="mapgrid">
+        ${d.fields.map(f=>{const g=Upload.guess(f[1],head);
+          return `<div class="field"><label class="lbl">${esc(f[1])}${f[2]?' *':''}</label>
+            <select class="inp" id="map_${f[0]}"><option value="-1">— skip —</option>
+            ${head.map((h,i)=>'<option value="'+i+'" '+(i===g?'selected':'')+'>'+esc(h||('Column '+(i+1)))+'</option>').join('')}</select></div>`;}).join('')}
+      </div>
+      ${key==='sales'?'<div class="field"><label class="lbl">Period label (e.g. 2025-26)</label><input id="salesPeriod" class="inp" value="'+esc(new Date().getMonth()>2?(new Date().getFullYear()+'-'+String(new Date().getFullYear()+1).slice(2)):((new Date().getFullYear()-1)+'-'+String(new Date().getFullYear()).slice(2)))+'"></div>':''}
+      ${key==='stock'?'<div class="field"><label class="lbl">Stock as on</label><input id="stockAsOf" type="date" class="inp" value="'+new Date().toISOString().slice(0,10)+'"></div>':''}
+      <div class="field"><label class="lbl">Mode</label>
+        <select id="mapMode" class="inp"><option value="replace">Replace existing ${esc(d.label)}</option><option value="append">Add to existing</option></select></div>
+      <div class="card pad xs muted" style="margin-bottom:12px">Preview of first row: ${esc(head.map((h,i)=>h+' = '+(rows[0][i]||'')).slice(0,4).join('  |  '))}</div>
+      <button class="btn full" onclick="Upload.commit()">Import ${rows.length} Rows</button>`);
+  },
+  async commit(){
+    const {key,rows}=this.pending; const d=DATASETS[key];
+    const map={}; let miss='';
+    d.fields.forEach(f=>{ const v=parseInt($('#map_'+f[0]).value); map[f[0]]=v;
+      if(f[2] && v<0) miss=f[1]; });
+    if(miss) return toast('Map the required field: '+miss);
+    const out=[];
+    rows.forEach(r=>{
+      const o={}; let any=false;
+      d.fields.forEach(f=>{ const i=map[f[0]]; if(i<0) return;
+        let v=r[i]; v=(v==null?'':String(v).trim()); if(v!=='') any=true;
+        if(['amount','days','mrp','rate','debit','credit','qty','value'].includes(f[0])) o[f[0]]=num(v);
+        else if(f[0]==='sizes') o[f[0]]=v?v.split(/[,/|]/).map(s=>s.trim()).filter(Boolean):['S','M','L','XL'];
+        else if(f[0]==='date') o[f[0]]=normDate(v);
+        else o[f[0]]=v; });
+      if(!any) return;
+      if(key==='stock'){
+        const parts=String(o.material||'').split('-').map(x=>x.trim());
+        o.style   = o.style || parts[0] || '';
+        o.packcode= parts[1] || '';
+        o.colour  = o.colour || parts.slice(2).join('-') || '—';
+        o.product = o.product || o.style;
+        o.size    = String(o.size||'').trim();
+        if(!o.material || !o.size) return;
+      }
+      if(key==='sales'){
+        o.period = (document.getElementById('salesPeriod')||{}).value || '';
+        o.party=String(o.party||'').trim(); o.style=String(o.style||'').trim();
+      }
+      out.push(o);
+    });
+    if(!out.length) return toast('No usable rows');
+    const asOf = $('#stockAsOf') ? $('#stockAsOf').value : '';
+    DB[d.key] = $('#mapMode').value==='append' ? DB[d.key].concat(out) : out;
+    await save(d.key);
+    if(key==='stock' && asOf){ DB.settings.stockAsOf=asOf; await save('settings'); }
+    if(key==='sales'){ await Admin.syncParties(); }
+    UI.close(); UI.render();
+    toast(out.length+' rows imported into '+d.label);
+  }
+};
+function normDate(v){
+  if(!v) return '';
+  if(/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0,10);
+  let m=v.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})/);
+  if(m){ let y=m[3]; if(y.length===2) y='20'+y;
+    return y+'-'+String(m[2]).padStart(2,'0')+'-'+String(m[1]).padStart(2,'0'); }
+  const d=new Date(v); if(!isNaN(d)) return d.toISOString().slice(0,10);
+  return v;
+}
+
+/* ---------------- daily stock from the Godown Daily Board ---------------- */
+async function pullStockFromBoard(manual){
+  const base=(DB.settings.stockApi||'').trim();
+  if(!base){ if(manual) toast('Set the Stock API URL in Settings first'); return false; }
+  try{
+    const url = base + (base.indexOf('?')>=0 ? '&' : '?') + 'api=stock&t=' + Date.now();
+    const r = await fetch(url, {cache:'no-store'});
+    const j = await r.json();
+    if(!j || !j.ok) throw new Error((j && j.error) || 'no stock file');
+    if(!window.XLSX) throw new Error('spreadsheet reader not loaded');
+
+    const bin = atob(j.b64);
+    const bytes = new Uint8Array(bin.length);
+    for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+    const wb = XLSX.read(bytes, {type:'array', raw:false});
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    let rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:''});
+    rows = rows.filter(r2=>r2 && r2.some(c=>String(c).trim()!==''));
+    if(rows.length<2) throw new Error('file looks empty');
+
+    let hi=0;
+    for(let i=0;i<Math.min(rows.length,25);i++){
+      if(rows[i].filter(c=>String(c).trim()!=='').length>=3){ hi=i; break; } }
+    const head = rows[hi].map(h=>String(h).trim().toLowerCase().replace(/[^a-z]/g,''));
+    const col  = n => head.findIndex(h=>h.indexOf(n)>=0);
+    const iMat=col('itemdesc'), iSty=col('style'), iPro=col('productdesc'), iRng=col('range'),
+          iCol=(col('colourdesc')>=0?col('colourdesc'):col('colordesc')),
+          iSz=col('size'), iRate=col('costprice'), iQty=(col('curqty')>=0?col('curqty'):col('qty'));
+    if(iMat<0 || iSz<0) throw new Error('Item Desc / Size columns not found');
+
+    const out=[];
+    rows.slice(hi+1).forEach(r2=>{
+      const mat=String(r2[iMat]||'').trim(); if(!mat) return;
+      const p=mat.split('-');
+      out.push({
+        material: mat,
+        style:   (iSty>=0 ? String(r2[iSty]).trim() : '') || p[0] || mat,
+        packcode: p[1] || '',
+        product: iPro>=0 ? String(r2[iPro]).trim() : '',
+        range:   iRng>=0 ? String(r2[iRng]).trim() : '',
+        colour:  (iCol>=0 ? String(r2[iCol]).trim() : '') || p.slice(2).join('-') || '-',
+        size:    String(r2[iSz]||'').trim(),
+        rate:    num(r2[iRate]),
+        qty:     num(r2[iQty])
+      });
+    });
+    if(!out.length) throw new Error('no stock rows in that file');
+
+    DB.stock = out;
+    DB.settings.stockAsOf = j.asOf || new Date().toISOString().slice(0,10);
+    DB.settings.stockFile = j.name || '';
+    await save('stock'); await save('settings');
+    if(manual){ UI.render(); toast(out.length + ' rows pulled — stock as on ' + dmy(DB.settings.stockAsOf)); }
+    return true;
+  }catch(e){
+    if(manual) toast('Could not pull stock: ' + (e.message||e));
+    return false;
+  }
+}
+
+/* ---------------- demo seed ---------------- */
+async function loadJSON(f){
+  try{ const r=await fetch(f,{cache:'no-store'}); if(!r.ok) return null; return await r.json(); }
+  catch(e){ return null; }
+}
+function unpack(j){ if(!j||!j.cols||!j.rows) return [];
+  return j.rows.map(r=>{ const o={}; j.cols.forEach((c,i)=>o[c]=r[i]); return o; }); }
+
+async function seedDemo(){
+  const dd=n=>new Date(Date.now()-n*86400000).toISOString().slice(0,10);
+
+  const sj=await loadJSON('stock.json');
+  if(sj){ DB.stock=unpack(sj).map(r=>{ const p=String(r.material).split('-');
+      return {...r, packcode:p[1]||'', qty:num(r.qty), rate:num(r.rate), size:String(r.size)}; });
+    DB.settings.stockAsOf = sj.asOf || dd(1); }
+  const qj=await loadJSON('sales.json');
+  if(qj) DB.sales=unpack(qj).map(r=>({...r, qty:num(r.qty), value:num(r.value)}));
+
+  // every party in the sales report gets a login (password 1234)
+  const pm={}; DB.sales.forEach(r=>{ if(r.party) pm[String(r.party)]=r.partyname||String(r.party); });
+  DB.parties = Object.keys(pm).map(c=>({code:c, name:pm[c], pass:'1234', role:'party', city:'', phone:''}));
+  if(!DB.parties.length) DB.parties = DEMO_USERS.map(u=>({...u}));
+
+  // sample ledger / outstanding / GR / cheque data for the first few parties
+  const seenP={}, sample=[];
+  DB.parties.filter(p=>/shanaya/i.test(p.name)).concat(DB.parties.slice(0,5)).forEach(p=>{
+    if(seenP[p.code]||sample.length>=6) return; seenP[p.code]=1; sample.push(p); });
+  DB.outstanding=[]; DB.ledger=[]; DB.gr=[]; DB.cheques=[];
+  sample.forEach((p,pi)=>{
+    [[8,48250],[27,91400],[74,36900]].forEach((b,i)=>{
+      DB.outstanding.push({party:p.code, bill:'INV/'+(2400+pi*17+i), date:dd(b[0]+pi), days:b[0]+pi,
+        amount:Math.round(b[1]*(1+pi*0.11))});
+    });
+    for(let i=0;i<8;i++){ const dt=dd(60-i*7);
+      DB.ledger.push({party:p.code, date:dt, particulars:i%3===0?'Payment received':'Sales Invoice INV/'+(2400+pi*17+i),
+        voucher:'V'+(1000+i), debit:i%3===0?0:(18000+i*3100), credit:i%3===0?(25000+i*1700):0}); }
+    DB.gr.push({party:p.code, bill:'INV/'+(2400+pi*17), date:dd(7+pi), transport:['VRL Logistics','TCI Express','Gati'][pi%3],
+      grno:'GR-'+(88000+pi*37), amount:48250, status:pi%3===2?'Received':'Pending'});
+    DB.cheques.push({party:p.code, cheque:String(4500+pi*11), bank:['HDFC Bank','ICICI Bank','SBI'][pi%3],
+      date:dd(12+pi), amount:50000, status:['Cleared','In Hand','Deposited','Bounced'][pi%4]});
+  });
+
+  const sh = DB.parties.find(p=>/shanaya/i.test(p.name)) || DB.parties[0];
+  DB.catalogues=[{id:'cat_demo', name:'Kids — Season Catalogue', season:'2026-27', url:'', at:Date.now()}];
+  DB.orders=[]; DB.issues=[]; DB.ledgerReq=[];
+  if(sh && DB.stock.length){
+    const m=Stk.materials('NB02').length?Stk.materials('NB02'):Stk.materials(DB.stock[0].style);
+    const st=m.length?m[0]:null;
+    const sz=st?Stk.sizes(DB.stock.find(x=>x.material===st.material).style):[];
+    if(st && sz.length){
+      DB.orders.push({id:'ORD'+String(Date.now()).slice(-7), party:sh.code, partyName:sh.name, at:Date.now()-5*86400000,
+        items:[{material:st.material, style:DB.stock.find(x=>x.material===st.material).style, name:st.product,
+                colour:st.colour, pack:st.pack, size:sz[0], qty:24, rate:st.rate}],
+        total:Math.round(24*st.rate), status:'Dispatched', billNo:'INV/2451', billDate:dd(4),
+        transport:'VRL Logistics', grno:'GR-88214', remarks:'Send by Friday'});
+    }
+    DB.issues.push({id:uid('iss'), party:sh.code, partyName:sh.name, category:'Outstanding', ref:'INV/2417',
+      subject:'Amount mismatch in INV/2417', message:'Our books show a lower amount against this bill. Please check.',
+      status:'Open', at:Date.now()-2*86400000, reply:''});
+    DB.ledgerReq.push({id:uid('lr'), party:sh.code, partyName:sh.name, month:new Date().getMonth(),
+      year:new Date().getFullYear(), at:Date.now()-86400000, status:'Requested'});
+  }
+  for(const k of ['stock','sales','parties','outstanding','ledger','gr','cheques','catalogues','orders','issues','ledgerReq','settings']) await save(k);
+}
+
+/* ---------------- boot ---------------- */
+function startApp(){
+  $('#login').style.display='none'; $('#app').style.display='block';
+  UI.stack=[]; UI.ctx={}; UI.page = SESSION.role==='admin'?'aover':'home';
+  UI.render();
+}
+(async function boot(){
+  await Store.init();
+  await loadAll();
+  if(!DB.stock.length && !DB.settings.seeded){
+    try{ await seedDemo(); DB.settings.seeded=1; await save('settings'); }catch(e){} }
+  $('#demoBox').innerHTML = DB.settings.sheetUrl
+    ? 'Logins are read live from the office Google Sheet.'
+    : 'Sign in with the party code and password given to you by the office.';
+  if(DB.settings.stockApi) pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
+  $('#lpass').addEventListener('keydown',e=>{ if(e.key==='Enter') Auth.login(); });
+  $('#luser').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#lpass').focus(); });
+})();
+
+/* ---------------- installable app: service worker + update check ---------------- */
+if ('serviceWorker' in navigator && location.protocol.indexOf('http')===0) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+    fetch('version.json', {cache:'no-store'})
+      .then(r=>r.json())
+      .then(v=>{ if(v && v.version) document.title = 'Retailer Connect v' + v.version; })
+      .catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
