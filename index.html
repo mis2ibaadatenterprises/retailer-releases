@@ -1413,20 +1413,9 @@ aset:{ title:'Settings', sub:()=>'',
   view(){
     return `<div class="adgrid">
       <div class="card pad">
-        <div class="b" style="margin-bottom:4px">Google Sheet — Logins &amp; Users</div>
-        <div class="xs muted" style="margin-bottom:11px">Share the sheet as <b>Anyone with the link — Viewer</b>, then paste its URL. Required columns: <b>Party Code, Name, Password</b>. Optional: Role (party/admin), City, Phone, Active.</div>
-        <div class="field"><label class="lbl">Sheet URL</label><input id="stSheet" class="inp" placeholder="https://docs.google.com/spreadsheets/d/…" value="${esc(DB.settings.sheetUrl||'')}"></div>
-        <div class="row"><button class="btn sec" onclick="Admin.testSheet()">Test Connection</button>
-        <button class="btn" onclick="Admin.saveSettings()">Save</button></div>
-        <div id="sheetTest" class="xs muted" style="margin-top:9px"></div>
-      </div>
-      <div class="card pad">
         <div class="b" style="margin-bottom:4px">Daily Board &mdash; Stock Link</div>
-        <div class="xs muted" style="margin-bottom:11px">Paste the Godown Daily Board web-app URL (the <b>/exec</b> link). The app then reads the evening stock Excel from there every time it opens &mdash; nobody uploads it twice.</div>
-        <div class="field"><label class="lbl">Stock API URL</label>
-          <input id="stApi" class="inp" placeholder="https://script.google.com/macros/s/.../exec" value="${esc(DB.settings.stockApi||'')}"></div>
-        <div class="row"><button class="btn sec" onclick="Admin.saveSettings()">Save</button>
-          <button class="btn" onclick="pullStockFromBoard(true)">Pull stock now</button></div>
+        <div class="xs muted" style="margin-bottom:11px">The app reads the evening stock Excel from the Godown Daily Board every time it opens &mdash; nobody uploads it twice. Pull it by hand here if the godown re-uploads mid-day.</div>
+        <button class="btn full" onclick="pullStockFromBoard(true)">Pull stock now</button>
         <div class="xs muted" style="margin-top:9px">
           ${DB.settings.stockAsOf?'Stock as on <b>'+dmy(DB.settings.stockAsOf)+'</b>'+(DB.settings.stockFile?' &middot; '+esc(DB.settings.stockFile):''):'No stock pulled yet'}
           &middot; ${DB.stock.length} rows</div>
@@ -1436,12 +1425,9 @@ aset:{ title:'Settings', sub:()=>'',
         <div class="field"><label class="lbl">Company Name</label><input id="stCo" class="inp" value="${esc(DB.settings.company||'')}"></div>
         <div class="field"><label class="lbl">Fallback Admin Password</label><input id="stPass" class="inp" value="${esc(DB.settings.adminPass||'')}"></div>
         <button class="btn full" onclick="Admin.saveSettings()">Save Settings</button>
-      </div>
-      <div class="card pad">
-        <div class="b" style="margin-bottom:6px">Sample Data</div>
-        <div class="xs muted" style="margin-bottom:11px">Loads demo outstanding, ledger, styles, GR and cheques for the 3 demo parties so you can test every screen.</div>
-        <button class="btn sec full" onclick="Admin.seed()">Load Sample Data</button>
-        <button class="btn out full sm" style="margin-top:9px" onclick="Admin.wipe()">Clear All Data</button>
+        <hr class="sep">
+        <div class="xs muted" style="margin-bottom:8px">Clearing removes every uploaded figure &mdash; outstanding, ledger, orders, issues, GR, cheques, catalogue. Logins and the daily stock are not affected.</div>
+        <button class="btn out full sm" onclick="Admin.wipe()">Clear All Data</button>
       </div>
     </div>`;
   }}
@@ -1561,19 +1547,9 @@ const Admin = {
     toast(added?added+' party login(s) created (password 1234)':'All parties already have logins');
   },
   async saveSettings(){
-    DB.settings.sheetUrl=$('#stSheet')?$('#stSheet').value.trim():DB.settings.sheetUrl;
-    if($('#stApi')) DB.settings.stockApi=$('#stApi').value.trim();
     if($('#stCo')) DB.settings.company=$('#stCo').value.trim();
     if($('#stPass')) DB.settings.adminPass=$('#stPass').value.trim();
     await save('settings'); toast('Settings saved');
-  },
-  async testSheet(){
-    const el=$('#sheetTest'); el.textContent='Testing…';
-    DB.settings.sheetUrl=$('#stSheet').value.trim(); await save('settings');
-    const u=await Auth.fetchUsers();
-    if(!u){ el.innerHTML='<span style="color:var(--dang)">Could not read the sheet. Check it is shared as “Anyone with the link — Viewer” and has Party Code / Name / Password columns.</span>'; return; }
-    DB.parties=u.filter(x=>x.role!=='admin'); await save('parties');
-    el.innerHTML='<span style="color:var(--ok)">Connected — '+u.length+' user(s) found ('+DB.parties.length+' retailers).</span>';
   },
   async wipe(){
     if(!await confirmBox('Clear ALL uploaded data (outstanding, ledger, orders, issues, catalogue)? Logins are not affected.')) return;

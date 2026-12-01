@@ -1,4 +1,4 @@
 {
- "version": "1.4.0",
- "notes": "Installed Android app now checks for updates; APK published here."
+ "version": "1.5.0",
+ "notes": "Settings tidied: logins and stock come from the API, sample data removed."
 }
