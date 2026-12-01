@@ -1,7 +1,7 @@
 /* Retailer Connect — service worker
    Cache-first for the shell, but every launch checks version.json and
    silently installs a new build when one is published. */
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const CACHE   = 'rc-' + VERSION;
 const SHELL   = [
   './', './index.html', './manifest.webmanifest',
@@ -28,7 +28,19 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
     return;
   }
-  // same-origin: cache first, refresh in background
+  // the page and the worker: network first, so a new build lands immediately
+  if (url.origin === location.origin &&
+      (e.request.mode === 'navigate' || url.pathname.endsWith('/') ||
+       url.pathname.endsWith('index.html') || url.pathname.endsWith('sw.js'))) {
+    e.respondWith(
+      fetch(e.request).then(res => {
+        if (res && res.status === 200) caches.open(CACHE).then(c => c.put(e.request, res.clone()));
+        return res;
+      }).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+  // everything else same-origin: cache first, refresh in background
   if (url.origin === location.origin) {
     e.respondWith(
       caches.match(e.request).then(hit => {

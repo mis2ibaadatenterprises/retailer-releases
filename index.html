@@ -328,6 +328,8 @@ function confirmBox(msg){ return new Promise(res=>{
   document.getElementById('cbYes').onclick=()=>{UI.close();res(true);};
 }); }
 
+const RC_API = 'https://script.google.com/macros/s/AKfycbz_6OMWaQga_-XICDLGJUiWRLbLhxv3aGGKVKumT3gM12f_G0l0pFE3z7kk5g0lNf55/exec';
+
 /* ---------------- storage layer (db capability, localStorage fallback) -------- */
 const Store = {
   db:null, ready:false, mem:{},
@@ -377,6 +379,7 @@ const P = {
 const DB = {};           // in-memory working copy
 async function loadAll(){
   DB.settings   = await Store.get(P.settings, {sheetUrl:'', adminPass:'', company:'Retailer Connect', stockApi:'https://script.google.com/macros/s/AKfycbz_6OMWaQga_-XICDLGJUiWRLbLhxv3aGGKVKumT3gM12f_G0l0pFE3z7kk5g0lNf55/exec'});
+  if(!DB.settings.stockApi) DB.settings.stockApi = RC_API;
   DB.parties    = await Store.get(P.parties, []);
   DB.outstanding= await Store.get(P.outstanding, []);
   DB.ledger     = await Store.get(P.ledger, []);
@@ -441,7 +444,7 @@ const Auth = {
     }catch(e){ return null; }
   },
   async apiLogin(u, p){
-    const base=(DB.settings.stockApi||'').trim();
+    const base=((DB.settings.stockApi||RC_API)||'').trim();
     if(!base) return null;
     try{
       const url = base + (base.indexOf('?')>=0?'&':'?') + 'api=login&code=' +
@@ -1653,7 +1656,7 @@ function normDate(v){
 
 /* ---------------- daily stock from the Godown Daily Board ---------------- */
 async function pullStockFromBoard(manual){
-  const base=(DB.settings.stockApi||'').trim();
+  const base=((DB.settings.stockApi||RC_API)||'').trim();
   if(!base){ if(manual) toast('Set the Stock API URL in Settings first'); return false; }
   try{
     const url = base + (base.indexOf('?')>=0 ? '&' : '?') + 'api=stock&t=' + Date.now();
@@ -1790,7 +1793,7 @@ function startApp(){
   $('#demoBox').innerHTML = DB.settings.sheetUrl
     ? 'Logins are read live from the office Google Sheet.'
     : 'Sign in with the party code and password given to you by the office.';
-  if(DB.settings.stockApi) pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
+  pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   $('#lpass').addEventListener('keydown',e=>{ if(e.key==='Enter') Auth.login(); });
   $('#luser').addEventListener('keydown',e=>{ if(e.key==='Enter') $('#lpass').focus(); });
 })();

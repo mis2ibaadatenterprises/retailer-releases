@@ -1,4 +1,4 @@
 {
- "version": "1.1.0",
- "notes": "Logins and daily stock now come live from the Retailer Connect API."
+ "version": "1.1.1",
+ "notes": "Live logins and daily stock from the Retailer Connect API."
 }
