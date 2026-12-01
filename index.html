@@ -297,6 +297,7 @@ table.grid td.l{text-align:left}
 <div id="toastRoot"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 <script>
 /* =======================================================================
    Retailer Connect — single-file app
@@ -368,6 +369,68 @@ const Store = {
     return true;
   }
 };
+
+/* ---------------- file store (catalogue PDFs) ---------------- */
+const IDB = {
+  db:null,
+  open(){ return new Promise((res,rej)=>{
+    if(this.db) return res(this.db);
+    const q=indexedDB.open('rc-files',1);
+    q.onupgradeneeded=()=>{ q.result.createObjectStore('files'); };
+    q.onsuccess=()=>{ this.db=q.result; res(this.db); };
+    q.onerror=()=>rej(q.error); }); },
+  async put(k,v){ const db=await this.open(); return new Promise((res,rej)=>{
+    const t=db.transaction('files','readwrite'); t.objectStore('files').put(v,k);
+    t.oncomplete=()=>res(true); t.onerror=()=>rej(t.error); }); },
+  async get(k){ const db=await this.open(); return new Promise((res,rej)=>{
+    const t=db.transaction('files','readonly'); const r=t.objectStore('files').get(k);
+    r.onsuccess=()=>res(r.result||null); r.onerror=()=>rej(r.error); }); },
+  async del(k){ const db=await this.open(); return new Promise((res)=>{
+    const t=db.transaction('files','readwrite'); t.objectStore('files').delete(k);
+    t.oncomplete=()=>res(true); t.onerror=()=>res(false); }); }
+};
+
+async function indexCataloguePdf(file, catId){
+  if(!window.pdfjsLib) throw new Error('PDF reader did not load');
+  try{ pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }catch(e){}
+  const buf = await file.arrayBuffer();
+  await IDB.put('pdf:'+catId, buf);
+  const pdf = await pdfjsLib.getDocument({data: buf.slice(0)}).promise;
+
+  const codes = [...new Set(DB.stock.map(r=>String(r.style||'').toUpperCase()).filter(Boolean))];
+  const map = {};
+  for(let p=1; p<=pdf.numPages; p++){
+    const page = await pdf.getPage(p);
+    const tc = await page.getTextContent();
+    const txt = tc.items.map(i=>i.str).join(' ').toUpperCase();
+    codes.forEach(c=>{
+      if(map[c]) return;
+      const e2 = c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+      if(new RegExp('(^|[^A-Z0-9])'+e2+'([^A-Z0-9]|$)').test(txt)) map[c]=p;
+    });
+  }
+  return { pages: pdf.numPages, map, matched: Object.keys(map).length, total: codes.length };
+}
+
+async function renderStylePdf(code){
+  const si=(DB.styleinfo||{})[code];
+  const wrap=document.getElementById('styleCanvasWrap');
+  if(!wrap || !si || !si.page) return;
+  try{
+    const buf = await IDB.get('pdf:'+si.cat);
+    if(!buf){ wrap.innerHTML='<div class="xs muted" style="padding:14px;text-align:center">Catalogue page '+si.page+'<br>(PDF not on this device)</div>'; return; }
+    if(!window.pdfjsLib) return;
+    const pdf = await pdfjsLib.getDocument({data: buf.slice(0)}).promise;
+    const page = await pdf.getPage(si.page);
+    const v0 = page.getViewport({scale:1});
+    const vp = page.getViewport({scale: Math.min(2, 620/v0.width)});
+    const c = document.createElement('canvas');
+    c.width=vp.width; c.height=vp.height; c.style.width='100%'; c.style.height='auto';
+    await page.render({canvasContext:c.getContext('2d'), viewport:vp}).promise;
+    wrap.innerHTML=''; wrap.appendChild(c);
+  }catch(e){ }
+}
 
 /* ---------------- data model ---------------- */
 const P = {
@@ -918,7 +981,7 @@ PARTY_PAGES.style = { title:'Order Entry', sub:()=>UI.ctx.code||'',
     <div class="swrap">
       <div>
         <div class="panel"><div class="pb">
-          <div class="simg">${si.img?'<img src="'+esc(si.img)+'" alt="">':'<div class="xs muted" style="text-align:center;padding:14px">No catalogue image<br>for this style yet</div>'}</div>
+          <div class="simg" id="styleCanvasWrap" style="aspect-ratio:auto;min-height:110px">${si.page?'<div class="xs muted" style="padding:14px;text-align:center">Loading catalogue page…</div>':'<div class="xs muted" style="text-align:center;padding:14px">No catalogue page<br>for this style</div>'}</div>
           <div style="margin-top:10px">
             <div class="kv"><span class="k">Style #</span><span class="v">${esc(info.code)}</span></div>
             <div class="kv"><span class="k">Style Name</span><span class="v">${esc(info.name)}</span></div>
@@ -953,7 +1016,7 @@ PARTY_PAGES.style = { title:'Order Entry', sub:()=>UI.ctx.code||'',
       </div>
       </div>
     </div>`;
-  }, after(){ Party.recalc(); } };
+  }, after(){ Party.recalc(); renderStylePdf(UI.ctx.code); } };
 
 PARTY_PAGES.cart = { title:'Cart', sub:()=>CART.reduce((a,b)=>a+b.qty,0)+' pcs',
   view(){
@@ -1290,7 +1353,7 @@ acat:{ title:'Catalogue', sub:()=>DB.catalogues.length+' book(s)',
     return `<div class="adgrid">
       <div class="card pad">
         <div class="b">Add Catalogue (PDF)</div>
-        <div class="xs muted" style="margin-bottom:10px">Parties see the PDF and can shop style-wise from it.</div>
+        <div class="xs muted" style="margin-bottom:10px">The PDF is read on upload: each style code found in it is matched to its page, and that page is what the party sees on the order entry screen.</div>
         <div class="field"><label class="lbl">Catalogue Name</label><input id="cName" class="inp" placeholder="e.g. Winter 2026 — Mens"></div>
         <div class="field"><label class="lbl">Season / Note</label><input id="cSeason" class="inp" placeholder="Optional"></div>
         <div class="drop" onclick="document.getElementById('cPdf').click()"><span class="ic">&#128213;</span>
@@ -1298,23 +1361,6 @@ acat:{ title:'Catalogue', sub:()=>DB.catalogues.length+' book(s)',
         <input type="file" id="cPdf" class="hide" accept="application/pdf" onchange="Admin.pdfPicked(this)">
         <div class="field" style="margin-top:10px"><label class="lbl">Or PDF link</label><input id="cUrl" class="inp" placeholder="https://…"></div>
         <button class="btn full" onclick="Admin.addCatalogue()">Add Catalogue</button>
-      </div>
-      <div class="card pad">
-        <div class="b">Style Catalogue Image &amp; Description</div>
-        <div class="xs muted" style="margin-bottom:10px">What the party sees on the order entry page for that style.</div>
-        <div class="field"><label class="lbl">Style</label>
-          <select id="siStyle" class="inp" onchange="Admin.loadStyleInfo()">
-            <option value="">— choose a style —</option>
-            ${Stk.styleList().sort((a,b)=>String(a.code).localeCompare(String(b.code)))
-              .map(st=>'<option value="'+esc(st.code)+'">'+esc(st.code)+' · '+esc(st.name)+((DB.styleinfo||{})[st.code]?' ✓':'')+'</option>').join('')}
-          </select></div>
-        <div class="field"><label class="lbl">Catalogue Image</label>
-          <input type="file" id="siImg" accept="image/*" class="inp" style="padding:8px"></div>
-        <div class="field"><label class="lbl">Description</label>
-          <textarea id="siDesc" class="inp" placeholder="Fabric, fit, pack content, any selling note…"></textarea></div>
-        <div class="row"><button class="btn" onclick="Admin.saveStyleInfo()">Save</button>
-          <button class="btn out" onclick="Admin.clearStyleInfo()">Remove</button></div>
-        <div id="siPrev" style="margin-top:10px"></div>
       </div>
       <div class="card pad">
         <div class="b">Stock File</div>
@@ -1329,8 +1375,10 @@ acat:{ title:'Catalogue', sub:()=>DB.catalogues.length+' book(s)',
     <div class="sec-t">Catalogues</div>
     ${DB.catalogues.length?'<div class="list">'+DB.catalogues.map(c=>`
       <div class="item"><div style="font-size:20px">&#128213;</div><div class="gr">
-        <div class="t1">${esc(c.name)}</div><div class="t2">${esc(c.season||'')}${c.url?' &middot; PDF attached':' &middot; no file'}</div></div>
-      ${c.url?'<a class="btn xs out" href="'+esc(c.url)+'" target="_blank" rel="noopener">Open</a>':''}
+        <div class="t1">${esc(c.name)}</div>
+        <div class="t2">${esc(c.season||'')}${c.pages?' &middot; '+c.pages+' pages &middot; '+c.matched+'/'+c.total+' styles matched':(c.url?' &middot; link only':' &middot; no file')}</div></div>
+      ${c.pages?'<button class="btn xs out" onclick="Admin.openCatalogue(\''+c.id+'\')">Open</button>':''}
+      ${c.url?'<a class="btn xs out" href="'+esc(c.url)+'" target="_blank" rel="noopener">Link</a>':''}
       <button class="btn xs out" onclick="Admin.delCat('${c.id}')">Delete</button></div>`).join('')+'</div>'
       :'<div class="card empty"><span class="ic">&#128213;</span>No catalogue uploaded</div>'}
     <div class="sec-t">Styles in Stock (${Stk.styleList().length})</div>
@@ -1461,45 +1509,42 @@ const Admin = {
     const name=$('#cName').value.trim(); if(!name) return toast('Enter catalogue name');
     let url=$('#cUrl').value.trim();
     const f=$('#cPdf').files&&$('#cPdf').files[0];
-    if(f && !url){
+    const id=uid('cat');
+    let pages=0, matched=0, total=0;
+
+    if(f){
+      toast('Reading the catalogue…');
       try{
-        const assets = (window.claude&&claude.use)? await claude.use('assets') : null;
-        if(assets){ const up=await assets.upload(f); url=up.url; }
-        else { if(f.size>3.5e6){ toast('PDF too large for local mode — paste a link instead'); }
-               else url=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(f);}); }
-      }catch(e){ toast('PDF upload failed — paste a link instead'); }
+        const r = await indexCataloguePdf(f, id);
+        pages=r.pages; matched=r.matched; total=r.total;
+        Object.keys(r.map).forEach(code=>{
+          DB.styleinfo[code] = { cat:id, page:r.map[code] };
+        });
+        await save('styleinfo');
+      }catch(e){ toast('Could not read that PDF: '+(e.message||e)); }
     }
-    DB.catalogues.push({id:uid('cat'),name,season:$('#cSeason').value.trim(),url:url||'',at:Date.now()});
-    await save('catalogues'); UI.render(); toast('Catalogue added');
+
+    DB.catalogues.push({id, name, season:$('#cSeason').value.trim(), url:url||'',
+                        pages, matched, total, at:Date.now()});
+    await save('catalogues'); UI.render();
+    toast(matched? name+' added — '+matched+' of '+total+' styles matched to pages'
+                 : name+' added');
+  },
+  async openCatalogue(id){
+    try{
+      const buf = await IDB.get('pdf:'+id);
+      if(!buf) return toast('PDF not stored on this device');
+      const u = URL.createObjectURL(new Blob([buf], {type:'application/pdf'}));
+      const a = document.createElement('a'); a.href=u; a.target='_blank'; a.rel='noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(u), 60000);
+    }catch(e){ toast('Could not open the PDF'); }
   },
   async delCat(id){ if(!await confirmBox('Delete this catalogue?')) return;
-    DB.catalogues=DB.catalogues.filter(c=>c.id!==id); await save('catalogues'); UI.render(); },
-  loadStyleInfo(){
-    const c=$('#siStyle').value, si=(DB.styleinfo||{})[c]||{};
-    $('#siDesc').value = si.desc||'';
-    $('#siPrev').innerHTML = si.img? '<img src="'+esc(si.img)+'" style="max-width:150px;border-radius:10px;border:1px solid var(--line)">'
-      : '<div class="xs muted">No image saved for this style</div>';
-  },
-  async saveStyleInfo(){
-    const c=$('#siStyle').value; if(!c) return toast('Choose a style first');
-    const cur=(DB.styleinfo||{})[c]||{};
-    let img=cur.img||'';
-    const f=$('#siImg').files&&$('#siImg').files[0];
-    if(f){
-      try{
-        const assets=(window.claude&&claude.use)? await claude.use('assets') : null;
-        if(assets){ const up=await assets.upload(f); img=up.url; }
-        else img=await shrink(f,700);
-      }catch(e){ img=await shrink(f,700); }
-    }
-    DB.styleinfo[c]={img, desc:$('#siDesc').value.trim()};
-    await save('styleinfo'); UI.render(); toast('Saved for '+c);
-  },
-  async clearStyleInfo(){
-    const c=$('#siStyle').value; if(!c) return;
-    if(!await confirmBox('Remove image and description for '+c+'?')) return;
-    delete DB.styleinfo[c]; await save('styleinfo'); UI.render(); toast('Removed');
-  },
+    DB.catalogues=DB.catalogues.filter(c=>c.id!==id);
+    Object.keys(DB.styleinfo||{}).forEach(k=>{ if(DB.styleinfo[k] && DB.styleinfo[k].cat===id) delete DB.styleinfo[k]; });
+    try{ await IDB.del('pdf:'+id); }catch(e){}
+    await save('catalogues'); await save('styleinfo'); UI.render(); },
   async syncParties(){
     const m={};
     DB.sales.forEach(r=>{ if(r.party) m[String(r.party)]=r.partyname||String(r.party); });

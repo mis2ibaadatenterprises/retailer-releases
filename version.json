@@ -1,4 +1,4 @@
 {
- "version": "1.2.1",
- "notes": "Reads the Daily Board pivot stock file as well as the Stock Balance export."
+ "version": "1.3.0",
+ "notes": "Catalogue PDF is indexed by style code; the matching page shows on the order screen."
 }
