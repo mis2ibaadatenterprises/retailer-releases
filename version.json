@@ -1,4 +1,4 @@
 {
- "version": "1.3.1",
- "notes": "Catalogue PDF is indexed by style code; the matching page shows on the order screen."
+ "version": "1.4.0",
+ "notes": "Installed Android app now checks for updates; APK published here."
 }
