@@ -287,6 +287,7 @@ table.grid td.l{text-align:left}
       <div class="avt" id="topAvt">R</div>
       <div class="ttl" id="topTtl">Home<span class="sub" id="topSub"></span></div>
       <button class="iconbtn" id="btnBack" onclick="UI.back()" style="display:none">&#8249;</button>
+      <button class="iconbtn" onclick="syncDown(true)" title="Refresh">&#8635;</button>
       <button class="iconbtn" onclick="Auth.logout()" title="Sign out">&#9094;</button>
     </div>
     <div id="atabsWrap"></div>
@@ -536,7 +537,7 @@ const Auth = {
       if(this.mode==='admin' && viaApi.role!=='admin') return this.err('That login is not an admin');
       if(this.mode!=='admin' && viaApi.role==='admin') return this.err('Use the Admin tab for this login');
       SESSION={role:viaApi.role==='admin'?'admin':'party', code:viaApi.code, name:viaApi.name,
-               city:viaApi.city, phone:viaApi.phone, live:true};
+               city:viaApi.city, phone:viaApi.phone, live:true, pass:p};
       return startApp();
     }
     let users = await this.fetchUsers();
@@ -1185,14 +1186,22 @@ const Party = {
       at:Date.now(), items:CART.map(c=>({...c})), total:CART.reduce((a,b)=>a+b.qty*b.rate,0),
       status:'Placed', remarks:($('#ordRem')&&$('#ordRem').value||'').trim() };
     DB.orders.push(o); await save('orders'); CART.length=0;
-    UI.stack=[]; UI.go('order',{id:o.id}); toast('Order placed — office notified');
+    UI.stack=[]; UI.go('order',{id:o.id});
+    try{
+      const j = await apiPost({api:'order', order:o});
+      toast(j && j.ok ? 'Order placed — the office has it' : 'Order saved, but the office could not be reached');
+    }catch(e){ toast('Order saved, but the office could not be reached'); }
   },
   async requestLedger(){
     const m=parseInt($('#lgM').value), y=parseInt($('#lgY').value);
     if(DB.ledgerReq.find(r=>String(r.party)===String(SESSION.code)&&r.month===m&&r.year===y))
       return toast('Already requested for this period');
-    DB.ledgerReq.push({id:uid('lr'),party:SESSION.code,partyName:SESSION.name,month:m,year:y,at:Date.now(),status:'Requested'});
-    await save('ledgerReq'); UI.render(); toast('Ledger requested for '+MONTHS[m]+' '+y);
+    const req={id:uid('lr'),party:SESSION.code,partyName:SESSION.name,month:m,year:y,at:Date.now(),status:'Requested'};
+    DB.ledgerReq.push(req); await save('ledgerReq'); UI.render();
+    try{
+      const j = await apiPost({api:'ledgerreq', req:req});
+      toast(j && j.ok ? 'Ledger requested for '+MONTHS[m]+' '+y : 'Saved, but the office could not be reached');
+    }catch(e){ toast('Saved, but the office could not be reached'); }
   },
   viewIssue(id){
     const i=DB.issues.find(x=>x.id===id); if(!i) return;
@@ -1220,9 +1229,13 @@ const Party = {
   async raise(){
     const s=$('#isSub').value.trim(), m=$('#isMsg').value.trim();
     if(!s||!m) return toast('Enter subject and details');
-    DB.issues.push({id:uid('iss'),party:SESSION.code,partyName:SESSION.name,category:$('#isCat').value,
-      ref:$('#isRef').value.trim(),subject:s,message:m,status:'Open',at:Date.now(),reply:''});
-    await save('issues'); UI.render(); toast('Issue sent to office');
+    const iss={id:uid('iss'),party:SESSION.code,partyName:SESSION.name,category:$('#isCat').value,
+      ref:$('#isRef').value.trim(),subject:s,message:m,status:'Open',at:Date.now(),reply:''};
+    DB.issues.push(iss); await save('issues'); UI.render();
+    try{
+      const j = await apiPost({api:'issue', issue:iss});
+      toast(j && j.ok ? 'Issue sent to the office' : 'Saved, but the office could not be reached');
+    }catch(e){ toast('Saved, but the office could not be reached'); }
   }
 };
 function shrink(file,max){
@@ -1461,7 +1474,11 @@ const Admin = {
     o.transport=$('#oTr').value.trim(); o.grno=$('#oGr').value.trim(); o.note=$('#oRem').value.trim();
     if(o.status==='Confirmed'&&!o.confirmedOn) o.confirmedOn=Date.now();
     if(o.status==='Delivered'&&!o.deliveredOn) o.deliveredOn=Date.now();
-    await save('orders'); UI.close(); UI.render(); toast('Order updated — party can see it now');
+    await save('orders'); UI.close(); UI.render();
+    const j = await apiPost({api:'orderupdate', pass:SESSION.pass||'', id:o.id, changes:{
+      status:o.status, billNo:o.billNo||'', billDate:o.billDate||'',
+      transport:o.transport||'', grno:o.grno||'', note:o.note||'' }});
+    toast(j && j.ok ? 'Order updated — the party can see it now' : 'Saved here, but the office sheet was not updated');
   },
   issue(id){
     const i=DB.issues.find(x=>x.id===id); if(!i) return;
@@ -1477,12 +1494,16 @@ const Admin = {
   async saveIssue(id){
     const i=DB.issues.find(x=>x.id===id); if(!i) return;
     i.reply=$('#isRep').value.trim(); i.status=$('#isSt').value;
-    await save('issues'); UI.close(); UI.render(); toast('Reply sent to party');
+    await save('issues'); UI.close(); UI.render();
+    const j = await apiPost({api:'issuereply', pass:SESSION.pass||'', id:i.id,
+      changes:{ reply:i.reply, status:i.status }});
+    toast(j && j.ok ? 'Reply sent to the party' : 'Saved here, but the office sheet was not updated');
   },
   async releaseLedger(id){ const r=DB.ledgerReq.find(x=>x.id===id); if(!r) return;
-    r.status='Released'; r.releasedAt=Date.now(); await save('ledgerReq'); UI.render(); toast('Marked as sent'); },
+    r.status='Released'; r.releasedAt=Date.now(); await save('ledgerReq'); UI.render();
+    await syncUp('ledgerReq'); toast('Marked as sent'); },
   async unrelease(id){ const r=DB.ledgerReq.find(x=>x.id===id); if(!r) return;
-    r.status='Requested'; await save('ledgerReq'); UI.render(); },
+    r.status='Requested'; await save('ledgerReq'); await syncUp('ledgerReq'); UI.render(); },
   preview(k){
     const d=DATASETS[k], rows=DB[d.key];
     if(!rows.length) return toast('Nothing uploaded yet');
@@ -1667,7 +1688,12 @@ const Upload = {
     if(key==='stock' && asOf){ DB.settings.stockAsOf=asOf; await save('settings'); }
     if(key==='sales'){ await Admin.syncParties(); }
     UI.close(); UI.render();
-    toast(out.length+' rows imported into '+d.label);
+    if(['outstanding','ledger','gr','cheques','sales'].includes(key)){
+      const ok = await syncUp(d.key);
+      toast(out.length+' rows imported — '+(ok?'every party can see it now':'saved here only, office sheet not updated'));
+    } else {
+      toast(out.length+' rows imported into '+d.label);
+    }
   }
 };
 function normDate(v){
@@ -1839,6 +1865,48 @@ async function seedDemo(){
   for(const k of ['stock','sales','parties','outstanding','ledger','gr','cheques','catalogues','orders','issues','ledgerReq','settings']) await save(k);
 }
 
+/* ---------------- talking to the Retailer Connect API ---------------- */
+async function apiGet(params){
+  const base=(DB.settings.stockApi||RC_API);
+  const qs=Object.keys(params).map(k=>k+'='+encodeURIComponent(params[k])).join('&');
+  const r=await fetch(base+'?'+qs+'&t='+Date.now(), {cache:'no-store'});
+  return await r.json();
+}
+async function apiPost(body){
+  const base=(DB.settings.stockApi||RC_API);
+  const r=await fetch(base, {method:'POST',
+    headers:{'Content-Type':'text/plain;charset=utf-8'},
+    body: JSON.stringify(body)});
+  return await r.json();
+}
+let SYNCING=false;
+async function syncDown(show){
+  if(!SESSION || SYNCING) return false;
+  SYNCING=true;
+  try{
+    const j = SESSION.role==='admin'
+      ? await apiGet({api:'all', pass:SESSION.pass||''})
+      : await apiGet({api:'data', code:SESSION.code});
+    if(!j || !j.ok){ if(show) toast(j&&j.error? j.error : 'Could not reach the office'); return false; }
+    ['outstanding','ledger','gr','cheques','sales','orders','issues','catalogues'].forEach(k=>{
+      if(Array.isArray(j[k])) DB[k]=j[k]; });
+    if(Array.isArray(j.ledgerreq)) DB.ledgerReq=j.ledgerreq;
+    for(const k of ['outstanding','ledger','gr','cheques','sales','orders','issues','ledgerReq','catalogues']) await save(k);
+    if(show){ UI.render(); toast('Up to date'); }
+    return true;
+  }catch(e){ if(show) toast('Could not reach the office'); return false; }
+  finally{ SYNCING=false; }
+}
+async function syncUp(kind){
+  if(!SESSION || SESSION.role!=='admin') return false;
+  try{
+    const key = kind==='ledgerReq' ? 'ledgerreq' : kind;
+    const j = await apiPost({api:'push', pass:SESSION.pass||'', kind:key, rows:DB[kind]||[]});
+    if(!j || !j.ok){ toast(j&&j.error? j.error : 'Could not save to the office sheet'); return false; }
+    return true;
+  }catch(e){ toast('Could not save to the office sheet'); return false; }
+}
+
 /* ---------------- keeping the installed app up to date ---------------- */
 const RC_SITE = 'https://mis2ibaadatenterprises.github.io/retailer-releases';
 const RC_APK  = 'https://github.com/mis2ibaadatenterprises/retailer-releases/releases/latest';
@@ -1875,6 +1943,7 @@ function startApp(){
   $('#login').style.display='none'; $('#app').style.display='block';
   UI.stack=[]; UI.ctx={}; UI.page = SESSION.role==='admin'?'aover':'home';
   UI.render();
+  syncDown(false).then(ok=>{ if(ok) UI.render(); });
 }
 (async function boot(){
   await Store.init();

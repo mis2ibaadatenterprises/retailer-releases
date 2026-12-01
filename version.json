@@ -1,4 +1,4 @@
 {
- "version": "1.5.0",
- "notes": "Settings tidied: logins and stock come from the API, sample data removed."
+ "version": "2.0.0",
+ "notes": "Orders, issues, ledger requests and every admin upload now live in Google Sheets, shared across all devices."
 }
