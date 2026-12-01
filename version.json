@@ -1,4 +1,4 @@
 {
- "version": "2.0.0",
- "notes": "Orders, issues, ledger requests and every admin upload now live in Google Sheets, shared across all devices."
+ "version": "2.0.1",
+ "notes": "First release signed with the Ibaadat keystore. Shared data through Google Sheets."
 }
