@@ -1714,7 +1714,7 @@ async function pullStockFromBoard(manual){
       DB.settings.stockAsOf = j.asOf || new Date().toISOString().slice(0,10);
       DB.settings.stockFile = j.name || '';
       await save('stock'); await save('settings');
-      if(manual){ UI.render(); toast(po.length + ' rows pulled - stock as on ' + dmy(DB.settings.stockAsOf)); }
+      if(manual){ if(SESSION) UI.render(); toast(po.length + ' rows pulled - stock as on ' + dmy(DB.settings.stockAsOf)); }
       return true;
     }
 
@@ -1740,7 +1740,7 @@ async function pullStockFromBoard(manual){
     DB.settings.stockAsOf = j.asOf || new Date().toISOString().slice(0,10);
     DB.settings.stockFile = j.name || '';
     await save('stock'); await save('settings');
-    if(manual){ UI.render(); toast(out.length + ' rows pulled — stock as on ' + dmy(DB.settings.stockAsOf)); }
+    if(manual){ if(SESSION) UI.render(); toast(out.length + ' rows pulled — stock as on ' + dmy(DB.settings.stockAsOf)); }
     return true;
   }catch(e){
     if(manual) toast('Could not pull stock: ' + (e.message||e));
