@@ -686,6 +686,13 @@ function pcode(v){
   return '';
 }
 function pcanon(v){ return pkey(pcode(v)||v); }
+/* A value that carries a party code is just a shop with no app login yet —
+   normal, and nothing to fix. A bare shop name that matches no login is a
+   spelling problem worth putting in front of the office. */
+function plooksCode(v){
+  const c=String(v==null?'':v).split('_')[0].trim();
+  return /\d{4,}/.test(c) && /^[A-Za-z0-9]+(-[A-Za-z0-9]+)+$/.test(c);
+}
 function pis(v,who){ const a=pcanon(v), b=pcanon(who); return !!a && a===b; }
 function pmine(v){ return SESSION ? pis(v, SESSION.code) : false; }
 
@@ -1469,7 +1476,7 @@ aparties:{ title:'Parties', sub:()=>DB.parties.length+' retailers',
         <button class="btn out sm" onclick="UI.nav('aset')">Sheet settings</button>
         <button class="btn sec sm" onclick="Admin.syncParties()">Create logins from sales data</button>
         <button class="btn out sm" onclick="Admin.matchCheck()">Check data match</button></div>
-      ${(()=>{const u=Admin.unmatched(); return u.length?'<div class="sm" style="margin-top:10px;color:var(--dang)"><b>'+u.length+' uploaded party name(s) match no login</b> — these parties will see nothing. Tap <b>Check data match</b>.</div>':'';})()}</div>
+      ${(()=>{const u=Admin.unmatched(); return u.length?'<div class="sm" style="margin-top:10px;color:var(--dang)"><b>'+u.length+' shop name(s) in the uploaded data match no login</b> — these shops will see nothing. Tap <b>Check data match</b>.</div>':'';})()}</div>
     <div class="card tw"><table class="tb"><thead><tr><th>Code</th><th>Party Name</th><th>City</th><th>Phone</th><th class="r">Outstanding</th><th class="r">Orders</th><th class="r">Issues</th></tr></thead><tbody>
       ${DB.parties.map(p=>{const os=DB.outstanding.filter(o=>pis(o.party,p.code)).reduce((a,b)=>a+num(b.amount),0);
         return '<tr><td class="b">'+esc(p.code)+'</td><td>'+esc(p.name)+'</td><td>'+esc(p.city||'—')+'</td><td>'+esc(p.phone||'—')+'</td>'+
@@ -1621,19 +1628,31 @@ const Admin = {
     Object.keys(DB.styleinfo||{}).forEach(k=>{ if(DB.styleinfo[k] && DB.styleinfo[k].cat===id) delete DB.styleinfo[k]; });
     try{ await IDB.del('pdf:'+id); }catch(e){}
     await save('catalogues'); await save('styleinfo'); UI.render(); },
-  unmatched(){ return DB.unmatched||[]; },
+  unmatched(){ return DB.unmatchedNames||[]; },
   matchCheck(){
     const bad={};
     ['outstanding','ledger','gr','cheques','sales'].forEach(k=>{
       (DB[k]||[]).forEach(r=>{ const v=String(r.party||'').trim();
         if(v && !pcode(v)) bad[v]=(bad[v]||0)+1; }); });
-    const list=Object.keys(bad).sort((a,b)=>bad[b]-bad[a]);
-    DB.unmatched=list;
-    UI.sheet('Check data match', list.length
-      ? '<div class="sm muted" style="margin-bottom:12px">These party values are in the uploaded data but match no login in the Google Sheet, so those parties see nothing. Fix the spelling in the login sheet (or add the party), then upload again.</div>'
-        +'<div class="card tw"><table class="tb"><thead><tr><th>Value in the uploaded file</th><th class="r">Rows</th></tr></thead><tbody>'
-        +list.map(v=>'<tr><td>'+esc(v)+'</td><td class="r">'+bad[v]+'</td></tr>').join('')+'</tbody></table></div>'
-      : '<div class="card pad sm">Every uploaded row matches a party login. Nothing to fix.</div>');
+    const all=Object.keys(bad).sort((a,b)=>bad[b]-bad[a]);
+    const names=all.filter(v=>!plooksCode(v));
+    const coded=all.filter(v=>plooksCode(v));
+    DB.unmatched=all; DB.unmatchedNames=names;
+    const odd=DB.osOdd||[];
+    const tbl=(list,h)=>'<div class="card tw"><table class="tb"><thead><tr><th>'+h+'</th><th class="r">Rows</th></tr></thead><tbody>'
+      +list.map(v=>'<tr><td>'+esc(v)+'</td><td class="r">'+(bad[v]||0)+'</td></tr>').join('')+'</tbody></table></div>';
+    let html='';
+    if(odd.length) html+='<div class="sec-t">Closing line did not agree</div>'
+      +'<div class="sm muted" style="margin-bottom:10px">The statement\'s own total for these shops did not match their bills, so their bills were totalled instead. Worth a look at the export.</div>'
+      +'<div class="card pad sm">'+odd.map(esc).join('<br>')+'</div>';
+    if(names.length) html+='<div class="sec-t">Needs attention</div>'
+      +'<div class="sm muted" style="margin-bottom:10px">These have no party code in the file and match no login by name, so nobody can see them. Fix the spelling in the login sheet, or add the shop with its code.</div>'
+      +tbl(names,'Shop name in the file');
+    if(coded.length) html+='<div class="sec-t">No app login yet</div>'
+      +'<div class="sm muted" style="margin-bottom:10px">'+coded.length+' shop(s) carry a party code but have no login in the sheet. Their data is stored and will appear the moment a login is added — nothing to fix unless you want them on the app.</div>'
+      +tbl(coded.slice(0,40),'Party code in the file')
+      +(coded.length>40?'<div class="xs muted" style="margin-top:8px">Showing the first 40.</div>':'');
+    UI.sheet('Check data match', html || '<div class="card pad sm">Every uploaded row matches a party login. Nothing to fix.</div>');
   },
   async pullParties(){
     try{
@@ -1838,6 +1857,7 @@ const Upload = {
       if(c) o.party=c; else if(String(o.party||'').trim()) unresolved[String(o.party).trim()]=1;
     });
     DB.unmatched = Object.keys(unresolved);
+    DB.unmatchedNames = DB.unmatched.filter(v=>!plooksCode(v));
     if(!out.length) return toast('No usable rows');
     const asOf = $('#stockAsOf') ? $('#stockAsOf').value : '';
     DB[d.key] = $('#mapMode').value==='append' ? DB[d.key].concat(out) : out;
@@ -1847,11 +1867,11 @@ const Upload = {
     UI.close(); UI.render();
     if(['outstanding','ledger','gr','cheques','sales'].includes(key)){
       const ok = await syncUp(d.key);
-      const bad = (DB.unmatched||[]).length;
+      const bad = (DB.unmatchedNames||[]).length;
       let msg = out.length+' rows imported';
       if(carried) msg += ' ('+carried+' carried under their shop heading)';
       msg += ' — '+(ok?'every party can see it now':'saved here only, office sheet not updated');
-      if(bad) msg += '. '+bad+' party name(s) match no login — tap Parties → Check data match';
+      if(bad) msg += '. '+bad+' shop name(s) match no login — tap Parties → Check data match';
       if((DB.osOdd||[]).length) msg += '. '+DB.osOdd.length+' shop(s) had no closing line of their own — their bills were totalled instead';
       toast(msg);
     } else {
