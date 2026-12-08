@@ -715,6 +715,7 @@ const PARTY_PAGES = {
 home:{ title:'Home', sub:()=>SESSION.name,
   view(){
     const os=My.osTotal(), od=My.overdue(30), ord=My.orders(), open=My.issues().filter(i=>i.status!=='Resolved').length;
+    const osDetail=My.os().some(r=>String(r.bill||'').trim());
     const pend=ord.filter(o=>o.status!=='Delivered'&&o.status!=='Cancelled').length;
     const pr=My.profile();
     return `
@@ -730,8 +731,8 @@ home:{ title:'Home', sub:()=>SESSION.name,
     <button class="btn full" style="margin-bottom:14px;padding:13px;font-size:15px" onclick="UI.nav('shop')">&#128722; Place an Order</button>
     <div class="stats">
       <div class="stat"><div class="k">Outstanding</div><div class="v num" style="color:${os>0?'var(--dang)':'var(--ok)'}">${inr(os)}</div>
-        <div class="d">${My.os().length} bill(s)</div></div>
-      <div class="stat"><div class="k">Overdue 30d+</div><div class="v num">${inr(od)}</div><div class="d">needs payment</div></div>
+        <div class="d">${osDetail? My.os().length+' bill(s)' : 'closing balance'}</div></div>
+      <div class="stat"><div class="k">Overdue 30d+</div><div class="v num">${osDetail?inr(od):'&mdash;'}</div><div class="d">${osDetail?'needs payment':'ageing not uploaded'}</div></div>
       <div class="stat"><div class="k">Live Orders</div><div class="v num">${pend}</div><div class="d">of ${ord.length} total</div></div>
       <div class="stat"><div class="k">Open Issues</div><div class="v num">${open}</div><div class="d">with office</div></div>
     </div>
@@ -757,28 +758,30 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
   view(){
     const rows=My.os().slice().sort((a,b)=>(num(b.days)||daysAgo(b.date))-(num(a.days)||daysAgo(a.date)));
     const tot=rows.reduce((a,b)=>a+num(b.amount),0);
+    const detailed=rows.some(r=>String(r.bill||'').trim());
     const bucket=(lo,hi)=>rows.filter(r=>{const d=r.days!=null?num(r.days):daysAgo(r.date); return d>=lo&&(hi==null||d<=hi);})
                               .reduce((a,b)=>a+num(b.amount),0);
     return `
     <div class="card pad" style="background:linear-gradient(135deg,#14213d,#2f4fcd);color:#fff;border:none;margin-bottom:13px">
       <div class="xs" style="opacity:.8;text-transform:uppercase;letter-spacing:.06em;font-weight:700">Total Outstanding</div>
       <div style="font-size:30px;font-weight:750;letter-spacing:-.02em" class="num">${inr(tot)}</div>
-      <div class="sm" style="opacity:.82">${rows.length} open bill(s) &middot; as uploaded by office</div>
+      <div class="sm" style="opacity:.82">${detailed? rows.length+' open bill(s)' : 'Closing balance'} &middot; as uploaded by office</div>
       <button class="btn sm" style="background:rgba(255,255,255,.18);margin-top:11px" onclick="UI.go('ledger')">&#128220; View / Request Ledger</button>
     </div>
-    <div class="stats" style="grid-template-columns:repeat(4,1fr)">
+    ${detailed?`<div class="stats" style="grid-template-columns:repeat(4,1fr)">
       <div class="stat"><div class="k">0–15 d</div><div class="v num" style="font-size:15px">${inr(bucket(0,15))}</div></div>
       <div class="stat"><div class="k">16–30 d</div><div class="v num" style="font-size:15px">${inr(bucket(16,30))}</div></div>
       <div class="stat"><div class="k">31–60 d</div><div class="v num" style="font-size:15px">${inr(bucket(31,60))}</div></div>
       <div class="stat"><div class="k">60 d +</div><div class="v num" style="font-size:15px;color:var(--dang)">${inr(bucket(61,null))}</div></div>
     </div>
-    <div class="sec-t">Bill-wise Detail</div>
-    ${rows.length? '<div class="card tw"><table class="tb"><thead><tr><th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th></tr></thead><tbody>'+
+    <div class="sec-t">Bill-wise Detail</div>`:''}
+    ${!rows.length ? '<div class="card empty"><span class="ic">&#128181;</span>No outstanding uploaded yet</div>'
+      : !detailed ? ''
+      : '<div class="card tw"><table class="tb"><thead><tr><th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th></tr></thead><tbody>'+
       rows.map(r=>{const d=r.days!=null?num(r.days):daysAgo(r.date);
         return '<tr><td class="b">'+esc(r.bill||'—')+'</td><td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
         '<td class="r b num">'+inr(r.amount)+'</td></tr>';}).join('')+
-      '</tbody></table></div>'
-      : '<div class="card empty"><span class="ic">&#128181;</span>No outstanding uploaded yet</div>'}
+      '</tbody></table></div>'}
     <div class="xs muted" style="margin:12px 2px">Figures are uploaded by the office. For any mismatch, raise an issue.</div>
     <button class="btn out full sm" onclick="UI.go('issues')">&#128172; Raise an issue on outstanding</button>
     `;
@@ -886,17 +889,18 @@ account:{ title:'Account', sub:()=>SESSION.name,
   view(){
     const open=My.issues().filter(i=>i.status!=='Resolved').length;
     const os=My.osTotal(), od=My.overdue(30);
+    const osDetail=My.os().some(r=>String(r.bill||'').trim());
     const L=(p,ic,t,sub,b)=>`<div class="item clickable" onclick="UI.go('${p}')"><div style="font-size:20px;width:26px;text-align:center">${ic}</div>
       <div class="gr"><div class="t1">${t}</div><div class="t2">${sub}</div></div>
       ${b?'<span class="pill p-dang">'+b+'</span>':''}<div class="muted">&rsaquo;</div></div>`;
     return `
     <div class="stats" style="margin-bottom:14px">
       <div class="stat"><div class="k">Outstanding</div><div class="v num" style="color:${os>0?'var(--dang)':'var(--ok)'}">${inr(os)}</div>
-        <div class="d">${My.os().length} bill(s)</div></div>
-      <div class="stat"><div class="k">Overdue 30d+</div><div class="v num">${inr(od)}</div><div class="d">needs payment</div></div>
+        <div class="d">${osDetail? My.os().length+' bill(s)' : 'closing balance'}</div></div>
+      <div class="stat"><div class="k">Overdue 30d+</div><div class="v num">${osDetail?inr(od):'&mdash;'}</div><div class="d">${osDetail?'needs payment':'ageing not uploaded'}</div></div>
     </div>
     <div class="list">
-      ${L('outstanding','&#128181;','Outstanding','Bill-wise, with ageing buckets','')}
+      ${L('outstanding','&#128181;','Outstanding',osDetail?'Bill-wise, with ageing buckets':'Closing balance as uploaded by office','')}
       ${L('ledger','&#128220;','Ledger','Request statement month-wise','')}
       ${L('cheques','&#129534;','Cheque Entries','Cheques received by office','')}
       ${L('gr','&#128230;','GR Pending','Transport receipts pending',My.gr().filter(g=>g.status!=='Received').length)}
@@ -1775,8 +1779,41 @@ const Upload = {
        recognised by the rest of the row being empty — never by the cell simply
        being filled, or one remark would hijack every bill below it. */
     let carried=0, unresolved={};
-    if(['outstanding','ledger','gr','cheques'].includes(key)){
-      const anchored = map.date>=0 || map.bill>=0;
+    const anchored = map.date>=0 || map.bill>=0;
+    const isHead = (cell,hasDate,hasBill,money)=> !!cell && !money && (!anchored || (!hasDate && !hasBill));
+    const isClose = (hasDate,hasBill)=> anchored && !hasDate && !hasBill;
+
+    if(key==='outstanding'){
+      /* One line per shop: the bold closing Pending figure at the foot of its
+         group, which is what the retailer owes. The individual bills are not
+         stored. Where a group has no closing line of its own, or the closing
+         line does not agree with its bills, the bills are totalled instead and
+         the shop is listed under Check data match. */
+      const groups=[]; let cur=null;
+      out.forEach(o=>{
+        const cell=String(o.party||'').trim();
+        const hasDate=!!String(o.date||'').trim();
+        const hasBill=!!String(o.bill||'').trim();
+        const money=num(o.amount);
+        if(/^(total|grand total|opening balance|closing balance)$/i.test(cell)) return;
+        if(isHead(cell,hasDate,hasBill,money)){ cur={party:cell,bills:[],sub:null}; groups.push(cur); return; }
+        if(isClose(hasDate,hasBill)){ if(cur && cur.sub===null) cur.sub=money; return; }
+        const own = pcode(cell);
+        if(own && (!cur || pcanon(cur.party)!==pcanon(own))){ cur={party:own,bills:[],sub:null}; groups.push(cur); }
+        if(!cur) return;
+        cur.bills.push(money);
+      });
+      const kept=[], odd=[];
+      groups.forEach(g=>{
+        const sum=g.bills.reduce((a,b)=>a+b,0);
+        let v=g.sub;
+        if(v===null){ if(!g.bills.length) return; v=sum; }
+        else if(g.bills.length && Math.abs(v-sum)>1){ odd.push(g.party); v=sum; }
+        kept.push({party:g.party, bill:'', date:'', days:0, amount:v});
+      });
+      DB.osOdd = odd;
+      out.length=0; kept.forEach(o=>out.push(o));
+    } else if(['ledger','gr','cheques'].includes(key)){
       let last='';
       const kept=[];
       out.forEach(o=>{
@@ -1785,8 +1822,8 @@ const Upload = {
         const hasBill=!!String(o.bill||'').trim();
         const money=num(o.amount)||num(o.debit)||num(o.credit);
         if(/^(total|grand total|opening balance|closing balance)$/i.test(cell)) return;
-        if(cell && !money && (!anchored || (!hasDate && !hasBill))){ last=cell; return; }
-        if(anchored && !hasDate && !hasBill) return;
+        if(isHead(cell,hasDate,hasBill,money)){ last=cell; return; }
+        if(isClose(hasDate,hasBill)) return;
         const own = pcode(cell) ? cell : '';
         if(own) o.party=own;
         else if(last){ o.party=last; carried++; }
@@ -1815,6 +1852,7 @@ const Upload = {
       if(carried) msg += ' ('+carried+' carried under their shop heading)';
       msg += ' — '+(ok?'every party can see it now':'saved here only, office sheet not updated');
       if(bad) msg += '. '+bad+' party name(s) match no login — tap Parties → Check data match';
+      if((DB.osOdd||[]).length) msg += '. '+DB.osOdd.length+' shop(s) had no closing line of their own — their bills were totalled instead';
       toast(msg);
     } else {
       toast(out.length+' rows imported into '+d.label);

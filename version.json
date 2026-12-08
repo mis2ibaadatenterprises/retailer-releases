@@ -1,4 +1,4 @@
 {
- "version": "2.1.1",
- "notes": "Grouped Tally uploads: shop headings and subtotals handled properly, Cr amounts treated as credits, Ref. No. read as the bill number."
+ "version": "2.1.2",
+ "notes": "Outstanding is the party's closing Pending figure from the statement, one line per shop."
 }
