@@ -1,4 +1,4 @@
 {
- "version": "2.0.1",
- "notes": "First release signed with the Ibaadat keystore. Shared data through Google Sheets."
+ "version": "2.1.0",
+ "notes": "Party matching fix: grouped Tally uploads now resolve to the party code, so uploaded data reaches the party dashboards."
 }

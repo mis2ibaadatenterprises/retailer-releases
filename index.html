@@ -462,8 +462,9 @@ async function loadAll(){
   DB.cheques    = await Store.get(P.cheques, []);
   DB.profiles   = await Store.get(P.profiles, {});
   DB.styleinfo  = await Store.get(P.styleinfo, {});
+  PMAP=null;
 }
-async function save(k){ await Store.set(P[k], DB[k]); }
+async function save(k){ if(k==='parties') PMAP=null; await Store.set(P[k], DB[k]); }
 
 /* ---------------- auth (Google Sheets) ---------------- */
 const DEMO_USERS = [
@@ -639,18 +640,64 @@ function setAvatar(){
   else a.textContent=(SESSION.name||'R').trim().charAt(0).toUpperCase();
 }
 
+/* =================== party code matching ===================
+   A party code turns up in several shapes: I3-W1-MH-4-97847, MH-187484,
+   a bare number, Tally's joined "CODE_Name", or just the shop name on a
+   grouped statement. Everything is reduced to one key and resolved against
+   the login list, so an uploaded row finds its party whatever shape it is in. */
+function pkey(v){
+  var t = String(v==null?'':v).trim();
+  if(!t) return '';
+  t = t.split(/[_|]/)[0].trim();
+  return t.toUpperCase().replace(/[^A-Z0-9]/g,'');
+}
+/* the account number on the end of a code: I3-W1-MH-4-97847 -> 97847 */
+function ptail(v){
+  var p = String(v==null?'':v).trim().split(/[_|]/)[0].split(/[^A-Za-z0-9]+/).filter(Boolean);
+  var t = p.length ? p[p.length-1] : '';
+  return /^\d{4,}$/.test(t) ? t : '';
+}
+let PMAP=null;
+function pmapBuild(){
+  const code={}, name={}, num={}, dupN={}, dupX={};
+  (DB.parties||[]).forEach(p=>{
+    const k=pkey(p.code); if(!k) return;
+    code[k]=p.code;
+    const n=pkey(p.name);
+    if(n && n!==k){ if(name[n] && name[n]!==p.code) dupN[n]=1; else name[n]=p.code; }
+    const x=ptail(p.code);
+    if(x){ if(num[x] && num[x]!==p.code) dupX[x]=1; else num[x]=p.code; }
+  });
+  Object.keys(dupN).forEach(n=>delete name[n]);   // ambiguous shop names never match
+  Object.keys(dupX).forEach(x=>delete num[x]);
+  PMAP={code,name,num};
+}
+/* the real login code for any party value, or '' when it cannot be resolved */
+function pcode(v){
+  if(!PMAP) pmapBuild();
+  const k=pkey(v); if(!k) return '';
+  if(PMAP.code[k]) return PMAP.code[k];
+  if(PMAP.name[k]) return PMAP.name[k];
+  const x=ptail(v);
+  if(x && PMAP.num[x]) return PMAP.num[x];
+  return '';
+}
+function pcanon(v){ return pkey(pcode(v)||v); }
+function pis(v,who){ const a=pcanon(v), b=pcanon(who); return !!a && a===b; }
+function pmine(v){ return SESSION ? pis(v, SESSION.code) : false; }
+
 /* =================== party data helpers =================== */
 const My = {
-  os(){ return DB.outstanding.filter(r=>String(r.party)===String(SESSION.code)); },
+  os(){ return DB.outstanding.filter(r=>pmine(r.party)); },
   osTotal(){ return this.os().reduce((a,b)=>a+num(b.amount),0); },
   overdue(d){ return this.os().filter(r=>(r.days!=null?num(r.days):daysAgo(r.date))>d).reduce((a,b)=>a+num(b.amount),0); },
-  orders(){ return DB.orders.filter(o=>String(o.party)===String(SESSION.code)).sort((a,b)=>b.at-a.at); },
-  issues(){ return DB.issues.filter(i=>String(i.party)===String(SESSION.code)).sort((a,b)=>b.at-a.at); },
-  gr(){ return DB.gr.filter(r=>String(r.party)===String(SESSION.code)); },
-  cheques(){ return DB.cheques.filter(r=>String(r.party)===String(SESSION.code)); },
-  ledger(m,y){ return DB.ledger.filter(r=>String(r.party)===String(SESSION.code) &&
+  orders(){ return DB.orders.filter(o=>pmine(o.party)).sort((a,b)=>b.at-a.at); },
+  issues(){ return DB.issues.filter(i=>pmine(i.party)).sort((a,b)=>b.at-a.at); },
+  gr(){ return DB.gr.filter(r=>pmine(r.party)); },
+  cheques(){ return DB.cheques.filter(r=>pmine(r.party)); },
+  ledger(m,y){ return DB.ledger.filter(r=>pmine(r.party) &&
       (m==null || (new Date(r.date).getMonth()===m && new Date(r.date).getFullYear()===y))); },
-  ledgerReq(m,y){ return DB.ledgerReq.find(r=>String(r.party)===String(SESSION.code)&&r.month===m&&r.year===y); },
+  ledgerReq(m,y){ return DB.ledgerReq.find(r=>pmine(r.party)&&r.month===m&&r.year===y); },
   profile(){ return DB.profiles[SESSION.code]||{}; }
 };
 const ST_FLOW=['Placed','Confirmed','Billed','Dispatched','Delivered'];
@@ -738,7 +785,7 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
 ledger:{ title:'Ledger', sub:()=>'Request month-wise',
   view(){
     const now=new Date(); const yrs=[now.getFullYear(),now.getFullYear()-1,now.getFullYear()-2];
-    const reqs=DB.ledgerReq.filter(r=>String(r.party)===String(SESSION.code)).sort((a,b)=>b.at-a.at);
+    const reqs=DB.ledgerReq.filter(r=>pmine(r.party)).sort((a,b)=>b.at-a.at);
     return `
     <div class="card pad">
       <div class="b" style="margin-bottom:3px">Request Ledger Statement</div>
@@ -896,7 +943,7 @@ const Stk = {
 };
 const Sales = {
   periods(){ return [...new Set(DB.sales.map(r=>r.period).filter(Boolean))].sort(); },
-  forParty(code){ return DB.sales.filter(r=>String(r.party)===String(code)); },
+  forParty(code){ return DB.sales.filter(r=>pis(r.party, code)); },
   top(code, n){
     const rows=this.forParty(code); const per=this.periods();
     const base=per.length?per[0]:null;
@@ -1194,7 +1241,7 @@ const Party = {
   },
   async requestLedger(){
     const m=parseInt($('#lgM').value), y=parseInt($('#lgY').value);
-    if(DB.ledgerReq.find(r=>String(r.party)===String(SESSION.code)&&r.month===m&&r.year===y))
+    if(DB.ledgerReq.find(r=>pmine(r.party)&&r.month===m&&r.year===y))
       return toast('Already requested for this period');
     const req={id:uid('lr'),party:SESSION.code,partyName:SESSION.name,month:m,year:y,at:Date.now(),status:'Requested'};
     DB.ledgerReq.push(req); await save('ledgerReq'); UI.render();
@@ -1413,12 +1460,14 @@ aparties:{ title:'Parties', sub:()=>DB.parties.length+' retailers',
       <div class="sm"><b>Logins are managed in Google Sheets.</b> Add / remove a party or change a password in the sheet — it applies at next sign-in. ${SESSION.live?'<span class="pill p-ok" style="margin-left:6px">Sheet connected</span>':'<span class="pill p-warn" style="margin-left:6px">Demo users</span>'}</div>
       <div class="row" style="margin-top:10px">
         <button class="btn out sm" onclick="UI.nav('aset')">Sheet settings</button>
-        <button class="btn sec sm" onclick="Admin.syncParties()">Create logins from sales data</button></div></div>
+        <button class="btn sec sm" onclick="Admin.syncParties()">Create logins from sales data</button>
+        <button class="btn out sm" onclick="Admin.matchCheck()">Check data match</button></div>
+      ${(()=>{const u=Admin.unmatched(); return u.length?'<div class="sm" style="margin-top:10px;color:var(--dang)"><b>'+u.length+' uploaded party name(s) match no login</b> — these parties will see nothing. Tap <b>Check data match</b>.</div>':'';})()}</div>
     <div class="card tw"><table class="tb"><thead><tr><th>Code</th><th>Party Name</th><th>City</th><th>Phone</th><th class="r">Outstanding</th><th class="r">Orders</th><th class="r">Issues</th></tr></thead><tbody>
-      ${DB.parties.map(p=>{const os=DB.outstanding.filter(o=>String(o.party)===String(p.code)).reduce((a,b)=>a+num(b.amount),0);
+      ${DB.parties.map(p=>{const os=DB.outstanding.filter(o=>pis(o.party,p.code)).reduce((a,b)=>a+num(b.amount),0);
         return '<tr><td class="b">'+esc(p.code)+'</td><td>'+esc(p.name)+'</td><td>'+esc(p.city||'—')+'</td><td>'+esc(p.phone||'—')+'</td>'+
-        '<td class="r num">'+inr(os)+'</td><td class="r">'+DB.orders.filter(o=>String(o.party)===String(p.code)).length+'</td>'+
-        '<td class="r">'+DB.issues.filter(i=>String(i.party)===String(p.code)).length+'</td></tr>';}).join('')}
+        '<td class="r num">'+inr(os)+'</td><td class="r">'+DB.orders.filter(o=>pis(o.party,p.code)).length+'</td>'+
+        '<td class="r">'+DB.issues.filter(i=>pis(i.party,p.code)).length+'</td></tr>';}).join('')}
     </tbody></table></div>`;
   }},
 
@@ -1539,8 +1588,16 @@ const Admin = {
     DB.catalogues.push({id, name, season:$('#cSeason').value.trim(), url:url||'',
                         pages, matched, total, at:Date.now()});
     await save('catalogues'); UI.render();
-    toast(matched? name+' added — '+matched+' of '+total+' styles matched to pages'
-                 : name+' added');
+    let shared=false;
+    try{
+      const j = await apiPost({api:'catalogue', pass:SESSION.pass||'',
+        cat:{id, name, season:$('#cSeason').value.trim(), pages, matched, total,
+             at:Date.now(), pagemap:DB.styleinfo}});
+      shared = !!(j && j.ok);
+    }catch(e){}
+    toast((matched? name+' added — '+matched+' of '+total+' styles matched to pages'
+                  : name+' added')
+          + (shared?' — parties can see it now':' — saved here only'));
   },
   async openCatalogue(id){
     try{
@@ -1557,6 +1614,30 @@ const Admin = {
     Object.keys(DB.styleinfo||{}).forEach(k=>{ if(DB.styleinfo[k] && DB.styleinfo[k].cat===id) delete DB.styleinfo[k]; });
     try{ await IDB.del('pdf:'+id); }catch(e){}
     await save('catalogues'); await save('styleinfo'); UI.render(); },
+  unmatched(){ return DB.unmatched||[]; },
+  matchCheck(){
+    const bad={};
+    ['outstanding','ledger','gr','cheques','sales'].forEach(k=>{
+      (DB[k]||[]).forEach(r=>{ const v=String(r.party||'').trim();
+        if(v && !pcode(v)) bad[v]=(bad[v]||0)+1; }); });
+    const list=Object.keys(bad).sort((a,b)=>bad[b]-bad[a]);
+    DB.unmatched=list;
+    UI.sheet('Check data match', list.length
+      ? '<div class="sm muted" style="margin-bottom:12px">These party values are in the uploaded data but match no login in the Google Sheet, so those parties see nothing. Fix the spelling in the login sheet (or add the party), then upload again.</div>'
+        +'<div class="card tw"><table class="tb"><thead><tr><th>Value in the uploaded file</th><th class="r">Rows</th></tr></thead><tbody>'
+        +list.map(v=>'<tr><td>'+esc(v)+'</td><td class="r">'+bad[v]+'</td></tr>').join('')+'</tbody></table></div>'
+      : '<div class="card pad sm">Every uploaded row matches a party login. Nothing to fix.</div>');
+  },
+  async pullParties(){
+    try{
+      const j = await apiGet({api:'parties', pass:SESSION.pass||''});
+      if(j && j.ok && Array.isArray(j.parties) && j.parties.length){
+        DB.parties = j.parties.map(p=>({code:p.code, name:p.name, city:p.city||'', phone:p.phone||'', role:'party', pass:''}));
+        await save('parties'); return true;
+      }
+    }catch(e){}
+    return false;
+  },
   async syncParties(){
     const m={};
     DB.sales.forEach(r=>{ if(r.party) m[String(r.party)]=r.partyname||String(r.party); });
@@ -1682,6 +1763,32 @@ const Upload = {
       out.push(o);
     });
     if(!out.length) return toast('No usable rows');
+
+    /* Tally prints the shop name once as a heading and leaves the party cell
+       blank on each bill under it, so carry the last name down the column and
+       drop the heading / grand-total lines. Then turn whatever shape the party
+       value has into the code the party actually signs in with. */
+    let carried=0, unresolved={};
+    if(['outstanding','ledger','gr','cheques'].includes(key)){
+      let last='';
+      const kept=[];
+      out.forEach(o=>{
+        const raw=String(o.party||'').trim();
+        if(/^(total|grand total|opening balance|closing balance)$/i.test(raw)) return;
+        if(raw) last=raw;
+        else if(last){ o.party=last; carried++; }
+        if(!String(o.party||'').trim()) return;
+        if(key==='outstanding' && !String(o.bill||'').trim() && !num(o.amount)) return;
+        kept.push(o);
+      });
+      out.length=0; kept.forEach(o=>out.push(o));
+    }
+    out.forEach(o=>{
+      const c=pcode(o.party);
+      if(c) o.party=c; else if(String(o.party||'').trim()) unresolved[String(o.party).trim()]=1;
+    });
+    DB.unmatched = Object.keys(unresolved);
+    if(!out.length) return toast('No usable rows');
     const asOf = $('#stockAsOf') ? $('#stockAsOf').value : '';
     DB[d.key] = $('#mapMode').value==='append' ? DB[d.key].concat(out) : out;
     await save(d.key);
@@ -1690,7 +1797,12 @@ const Upload = {
     UI.close(); UI.render();
     if(['outstanding','ledger','gr','cheques','sales'].includes(key)){
       const ok = await syncUp(d.key);
-      toast(out.length+' rows imported — '+(ok?'every party can see it now':'saved here only, office sheet not updated'));
+      const bad = (DB.unmatched||[]).length;
+      let msg = out.length+' rows imported';
+      if(carried) msg += ' ('+carried+' carried under their shop heading)';
+      msg += ' — '+(ok?'every party can see it now':'saved here only, office sheet not updated');
+      if(bad) msg += '. '+bad+' party name(s) match no login — tap Parties → Check data match';
+      toast(msg);
     } else {
       toast(out.length+' rows imported into '+d.label);
     }
@@ -1888,8 +2000,9 @@ async function syncDown(show){
       ? await apiGet({api:'all', pass:SESSION.pass||''})
       : await apiGet({api:'data', code:SESSION.code});
     if(!j || !j.ok){ if(show) toast(j&&j.error? j.error : 'Could not reach the office'); return false; }
-    ['outstanding','ledger','gr','cheques','sales','orders','issues','catalogues'].forEach(k=>{
+    ['outstanding','ledger','gr','cheques','sales','orders','issues'].forEach(k=>{
       if(Array.isArray(j[k])) DB[k]=j[k]; });
+    if(Array.isArray(j.catalogues) && j.catalogues.length) DB.catalogues=j.catalogues;
     if(Array.isArray(j.ledgerreq)) DB.ledgerReq=j.ledgerreq;
     for(const k of ['outstanding','ledger','gr','cheques','sales','orders','issues','ledgerReq','catalogues']) await save(k);
     if(show){ UI.render(); toast('Up to date'); }
@@ -1903,7 +2016,7 @@ async function syncUp(kind){
     const key = kind==='ledgerReq' ? 'ledgerreq' : kind;
     const j = await apiPost({api:'push', pass:SESSION.pass||'', kind:key, rows:DB[kind]||[]});
     if(!j || !j.ok){ toast(j&&j.error? j.error : 'Could not save to the office sheet'); return false; }
-    return true;
+    return j;
   }catch(e){ toast('Could not save to the office sheet'); return false; }
 }
 
@@ -1943,6 +2056,7 @@ function startApp(){
   $('#login').style.display='none'; $('#app').style.display='block';
   UI.stack=[]; UI.ctx={}; UI.page = SESSION.role==='admin'?'aover':'home';
   UI.render();
+  if(SESSION.role==='admin') Admin.pullParties().then(ok=>{ if(ok) UI.render(); });
   syncDown(false).then(ok=>{ if(ok) UI.render(); });
 }
 (async function boot(){
