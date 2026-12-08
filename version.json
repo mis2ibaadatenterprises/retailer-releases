@@ -1,4 +1,4 @@
 {
- "version": "2.1.4",
- "notes": "Outstanding shows the bill-wise detail again, with the total matching the statement closing line."
+ "version": "2.1.5",
+ "notes": "Stays signed in across a reload, and Update now installs a new build in one step."
 }

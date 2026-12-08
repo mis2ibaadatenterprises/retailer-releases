@@ -446,7 +446,8 @@ const P = {
   settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
-  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo'
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo',
+  session:'app/session'
 };
 const DB = {};           // in-memory working copy
 async function loadAll(){
@@ -465,8 +466,14 @@ async function loadAll(){
   DB.cheques    = await Store.get(P.cheques, []);
   DB.profiles   = await Store.get(P.profiles, {});
   DB.styleinfo  = await Store.get(P.styleinfo, {});
+  DB.session    = await Store.get(P.session, null);
   PMAP=null;
 }
+/* Reloading the page used to drop the sign-in, which made picking up a new
+   build a fight: every refresh threw you back to the login screen. The signed
+   in user is kept until Sign Out is tapped. */
+async function keepSession(){ try{ await Store.set(P.session, SESSION); }catch(e){} }
+async function dropSession(){ try{ await Store.set(P.session, null); }catch(e){} }
 async function save(k){ if(k==='parties') PMAP=null; await Store.set(P[k], DB[k]); }
 
 /* ---------------- auth (Google Sheets) ---------------- */
@@ -542,6 +549,7 @@ const Auth = {
       if(this.mode!=='admin' && viaApi.role==='admin') return this.err('Use the Admin tab for this login');
       SESSION={role:viaApi.role==='admin'?'admin':'party', code:viaApi.code, name:viaApi.name,
                city:viaApi.city, phone:viaApi.phone, live:true, pass:p};
+      await keepSession();
       return startApp();
     }
     let users = await this.fetchUsers();
@@ -554,6 +562,7 @@ const Auth = {
       if(a || (DB.settings.adminPass && u.toLowerCase()==='admin' && p===DB.settings.adminPass)){
         SESSION={role:'admin', code:'ADMIN', name:(a&&a.name)||'Administrator', live};
         DB.parties = users.filter(x=>x.role!=='admin'); await save('parties');
+        await keepSession();
         return startApp();
       }
       return this.err('Invalid admin credentials');
@@ -564,9 +573,10 @@ const Auth = {
     if(!f) return this.err('Invalid party code or password');
     if(live){ DB.parties = users.filter(x=>x.role!=='admin'); await save('parties'); }
     SESSION={role:'party', code:f.code, name:f.name, city:f.city, phone:f.phone, live};
+    await keepSession();
     startApp();
   },
-  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0;
+  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0; await dropSession();
     $('#app').style.display='none'; $('#login').style.display='flex';
     $('#lpass').value=''; $('#luser').value=''; $('#loginErr').classList.add('hide'); }
 };
@@ -2083,6 +2093,25 @@ function cmpVer(a, b){
   return 0;
 }
 
+/* The service worker serves the cached shell first, so an ordinary reload shows
+   the old build and only fetches the new one in the background — the update
+   lands on the reload after that. This drops the caches and comes back fresh in
+   one go, so nobody has to reload twice to pick up a release. */
+async function applyUpdate(){
+  const bar=document.getElementById('updBar');
+  if(bar) bar.innerHTML='<span>Updating&hellip;</span>';
+  try{
+    if('serviceWorker' in navigator){
+      const regs=await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r=>r.unregister().catch(()=>{})));
+    }
+    if(window.caches){
+      const keys=await caches.keys();
+      await Promise.all(keys.map(k=>caches.delete(k).catch(()=>{})));
+    }
+  }catch(e){}
+  location.reload();
+}
 async function checkForUpdate(){
   try{
     const mine = await (await fetch('version.json', {cache:'no-store'})).json();
@@ -2098,7 +2127,8 @@ async function checkForUpdate(){
     }
     bar.innerHTML =
       '<span>Update available &mdash; version ' + esc(live.version) + '</span>' +
-      '<a class="btn xs" style="background:#fff;color:var(--navy)" href="' + RC_APK + '">Update</a>' +
+      '<button class="btn xs" style="background:#fff;color:var(--navy)" onclick="applyUpdate()">Update now</button>' +
+      '<a class="btn xs" style="background:rgba(255,255,255,.18)" href="' + RC_APK + '">APK</a>' +
       '<button class="btn xs" style="background:rgba(255,255,255,.18)" onclick="document.getElementById(\'updBar\').remove()">Later</button>';
   }catch(e){ }
 }
@@ -2119,6 +2149,7 @@ function startApp(){
   $('#demoBox').innerHTML = DB.settings.sheetUrl
     ? 'Logins are read live from the office Google Sheet.'
     : 'Sign in with the party code and password given to you by the office.';
+  if(DB.session && DB.session.code){ SESSION=DB.session; startApp(); }
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   checkForUpdate();
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkForUpdate(); });
