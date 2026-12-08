@@ -1,4 +1,4 @@
 {
- "version": "2.1.0",
- "notes": "Party matching fix: grouped Tally uploads now resolve to the party code, so uploaded data reaches the party dashboards."
+ "version": "2.1.1",
+ "notes": "Grouped Tally uploads: shop headings and subtotals handled properly, Cr amounts treated as credits, Ref. No. read as the bill number."
 }

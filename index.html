@@ -324,6 +324,9 @@ function uid(p){ return (p||'id')+'_'+Date.now().toString(36)+Math.random().toSt
 function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; $('#toastRoot').appendChild(t);
   setTimeout(()=>t.remove(),2600); }
 function num(v){ if(v==null||v==='') return 0; const n=parseFloat(String(v).replace(/[^0-9.\-]/g,'')); return isNaN(n)?0:n; }
+/* Tally writes money as "13307.00 Dr" / "919.00 Cr" — a Cr is a credit and
+   has to come off the balance, not add to it. */
+function amt(v){ const s=String(v==null?'':v); const n=num(s); return /\bcr\b/i.test(s) ? -n : n; }
 function confirmBox(msg){ return new Promise(res=>{
   $('#ovRoot').innerHTML='<div class="ov"><div class="sheet" style="max-width:390px;border-radius:16px">'+
     '<div class="sb"><div class="b" style="margin-bottom:15px;font-size:15px">'+esc(msg)+'</div>'+
@@ -1703,7 +1706,7 @@ const Upload = {
         customercode:['customercode','partycode','code','customer'],
         customername:['customername','partyname','name','customer'],
         stylecode:['stylecode','style','styleno'],
-        netqty:['netqty','qty','quantity'],netvalue:['netvalue','value','amount','netamt'],billno:['invoice','bill','docno','voucherno'],
+        netqty:['netqty','qty','quantity'],netvalue:['netvalue','value','amount','netamt'],billno:['invoice','bill','docno','voucherno','refno','ref'],
         billdate:['date'],amount:['amt','balance','outstanding','pending','value','netamount'],days:['day','age','ageing'],
         particulars:['narration','description','details'],debit:['dr'],credit:['cr'],
         chequeno:['cheque','chqno','instrument'],bank:['bankname'],grno:['gr','lrno','lr'],transport:['transporter','courier'],
@@ -1742,7 +1745,8 @@ const Upload = {
       const o={}; let any=false;
       d.fields.forEach(f=>{ const i=map[f[0]]; if(i<0) return;
         let v=r[i]; v=(v==null?'':String(v).trim()); if(v!=='') any=true;
-        if(['amount','days','mrp','rate','debit','credit','qty','value'].includes(f[0])) o[f[0]]=num(v);
+        if(['amount','debit','credit'].includes(f[0])) o[f[0]]=amt(v);
+        else if(['days','mrp','rate','qty','value'].includes(f[0])) o[f[0]]=num(v);
         else if(f[0]==='sizes') o[f[0]]=v?v.split(/[,/|]/).map(s=>s.trim()).filter(Boolean):['S','M','L','XL'];
         else if(f[0]==='date') o[f[0]]=normDate(v);
         else o[f[0]]=v; });
@@ -1764,21 +1768,30 @@ const Upload = {
     });
     if(!out.length) return toast('No usable rows');
 
-    /* Tally prints the shop name once as a heading and leaves the party cell
-       blank on each bill under it, so carry the last name down the column and
-       drop the heading / grand-total lines. Then turn whatever shape the party
-       value has into the code the party actually signs in with. */
+    /* A grouped Tally statement prints the shop as a heading row with nothing
+       else on it, leaves the party cell blank on every bill underneath, and
+       closes the group with a subtotal. That same column also carries the odd
+       remark against a bill ("cn no PR26/113 less 2 time"), so a heading is
+       recognised by the rest of the row being empty — never by the cell simply
+       being filled, or one remark would hijack every bill below it. */
     let carried=0, unresolved={};
     if(['outstanding','ledger','gr','cheques'].includes(key)){
+      const anchored = map.date>=0 || map.bill>=0;
       let last='';
       const kept=[];
       out.forEach(o=>{
-        const raw=String(o.party||'').trim();
-        if(/^(total|grand total|opening balance|closing balance)$/i.test(raw)) return;
-        if(raw) last=raw;
+        const cell=String(o.party||'').trim();
+        const hasDate=!!String(o.date||'').trim();
+        const hasBill=!!String(o.bill||'').trim();
+        const money=num(o.amount)||num(o.debit)||num(o.credit);
+        if(/^(total|grand total|opening balance|closing balance)$/i.test(cell)) return;
+        if(cell && !money && (!anchored || (!hasDate && !hasBill))){ last=cell; return; }
+        if(anchored && !hasDate && !hasBill) return;
+        const own = pcode(cell) ? cell : '';
+        if(own) o.party=own;
         else if(last){ o.party=last; carried++; }
+        else o.party=cell;
         if(!String(o.party||'').trim()) return;
-        if(key==='outstanding' && !String(o.bill||'').trim() && !num(o.amount)) return;
         kept.push(o);
       });
       out.length=0; kept.forEach(o=>out.push(o));

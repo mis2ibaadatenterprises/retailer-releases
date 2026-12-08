@@ -74,19 +74,28 @@ function rcSameParty_(a, b) {
  *  party code rather than whatever the file happened to call the party. */
 function rcNormRows_(kind, rows) {
   var grouped = { outstanding: 1, ledger: 1, gr: 1, cheques: 1 };
+  var all = rows || [];
+  var anchored = all.some(function (r) {
+    return String(r.date == null ? '' : r.date).trim() || String(r.bill == null ? '' : r.bill).trim();
+  });
   var last = '', matched = 0, unmatched = {}, out = [];
-  (rows || []).forEach(function (r) {
-    var raw = String(r.party == null ? '' : r.party).trim();
+  all.forEach(function (r) {
+    var cell = String(r.party == null ? '' : r.party).trim();
     if (grouped[kind]) {
-      if (/^(total|grand total|opening balance|closing balance)$/i.test(raw)) return;
-      if (raw) last = raw;
-      else if (last) raw = last;
+      var hasDate = !!String(r.date == null ? '' : r.date).trim();
+      var hasBill = !!String(r.bill == null ? '' : r.bill).trim();
+      var money = Number(r.amount || 0) || Number(r.debit || 0) || Number(r.credit || 0);
+      if (/^(total|grand total|opening balance|closing balance)$/i.test(cell)) return;
+      // a heading row carries the shop and nothing else
+      if (cell && !money && (!anchored || (!hasDate && !hasBill))) { last = cell; return; }
+      // a row with no date and no bill is a subtotal
+      if (anchored && !hasDate && !hasBill) return;
+      cell = (rcPartyCode_(cell) ? cell : '') || last || cell;
     }
-    if (!raw) return;
-    if (kind === 'outstanding' && !String(r.bill || '').trim() && !Number(r.amount || 0)) return;
-    var code = rcPartyCode_(raw);
-    if (code) matched++; else unmatched[raw] = (unmatched[raw] || 0) + 1;
-    r.party = code || raw;
+    if (!cell) return;
+    var code = rcPartyCode_(cell);
+    if (code) matched++; else unmatched[cell] = (unmatched[cell] || 0) + 1;
+    r.party = code || cell;
     out.push(r);
   });
   return { rows: out, matched: matched, unmatched: Object.keys(unmatched) };
