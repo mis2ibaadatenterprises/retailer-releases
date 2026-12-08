@@ -1,4 +1,4 @@
 {
- "version": "2.1.3",
- "notes": "Check data match separates shops that need a spelling fix from shops that simply have no app login yet."
+ "version": "2.1.4",
+ "notes": "Outstanding shows the bill-wise detail again, with the total matching the statement closing line."
 }
