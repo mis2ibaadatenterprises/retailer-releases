@@ -1,4 +1,4 @@
 {
- "version": "2.5.0",
- "notes": "Each party now sees only the divisions it buys, and JFH is gone everywhere."
+ "version": "2.6.0",
+ "notes": "Ledger: request any date range or a 6-month / 1-year period, and the office uploads each party's statement against their own request."
 }

@@ -809,29 +809,66 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
   }},
 
 /* ---------- LEDGER ---------- */
-ledger:{ title:'Ledger', sub:()=>'Request month-wise',
+ledger:{ title:'Ledger', sub:()=>'Request a statement',
   view(){
-    const now=new Date(); const yrs=[now.getFullYear(),now.getFullYear()-1,now.getFullYear()-2];
+    const to=todayISO(), from=backISO(6);
     const reqs=DB.ledgerReq.filter(r=>pmine(r.party)).sort((a,b)=>b.at-a.at);
     return `
     <div class="card pad">
       <div class="b" style="margin-bottom:3px">Request Ledger Statement</div>
-      <div class="sm muted" style="margin-bottom:13px">Choose the period and send the request. The office will send you the statement.</div>
+      <div class="sm muted" style="margin-bottom:13px">Pick the period and send the request. The office will upload the statement for you.</div>
+      <div class="field"><label class="lbl">Duration</label>
+        <select id="lgDur" class="inp" onchange="Party.ledgerDur()">
+          <option value="6">Last 6 months</option>
+          <option value="12">Last 1 year</option>
+          <option value="3">Last 3 months</option>
+          <option value="0">Custom dates</option>
+        </select></div>
       <div class="row">
-        <div class="field"><label class="lbl">Month</label>
-          <select id="lgM" class="inp">${MONTHS.map((m,i)=>'<option value="'+i+'" '+(i===now.getMonth()?'selected':'')+'>'+m+'</option>').join('')}</select></div>
-        <div class="field"><label class="lbl">Year</label>
-          <select id="lgY" class="inp">${yrs.map(y=>'<option>'+y+'</option>').join('')}</select></div>
+        <div class="field"><label class="lbl">From</label>
+          <input type="date" id="lgF" class="inp" value="${from}" max="${to}" onchange="Party.ledgerCustom()"></div>
+        <div class="field"><label class="lbl">To</label>
+          <input type="date" id="lgT" class="inp" value="${to}" max="${to}" onchange="Party.ledgerCustom()"></div>
       </div>
       <button class="btn full" onclick="Party.requestLedger()">&#128220; Request Ledger</button>
     </div>
     <div class="sec-t">My Requests</div>
-    ${reqs.length? '<div class="list">'+reqs.map(r=>`
-      <div class="item">
-        <div class="gr"><div class="t1">${MONTHS[r.month]} ${r.year}</div>
-          <div class="t2">Requested ${dmy(r.at)}${r.status==='Released'?' &middot; office has sent it':''}</div></div>
-        <div>${stPill(r.status==='Released'?'Sent':r.status)}</div></div>`).join('')+'</div>'
+    ${reqs.length? '<div class="list">'+reqs.map(r=>{
+      const sent = r.status==='Released';
+      const n = sent ? Ledg.rows(r).length : 0;
+      return `<div class="item${sent?' clickable':''}" ${sent?'onclick="UI.go(\'ledgerview\',{id:\''+r.id+'\'})"':''}>
+        <div class="gr"><div class="t1">${esc(reqPeriod(r))}</div>
+          <div class="t2">Requested ${dmy(r.at)}${sent?' &middot; '+n+' entries &middot; tap to view':''}</div></div>
+        <div>${stPill(sent?'Sent':r.status)}</div></div>`;}).join('')+'</div>'
       : '<div class="card empty"><span class="ic">&#128220;</span>No ledger requested yet</div>'}
+    `;
+  }},
+
+/* ---------- LEDGER STATEMENT (what the office uploaded for this request) ---------- */
+ledgerview:{ title:'Ledger Statement', sub:()=>SESSION.name,
+  view(){
+    const r=DB.ledgerReq.find(x=>x.id===UI.ctx.id);
+    if(!r || !pmine(r.party)) return '<div class="card empty"><span class="ic">&#128220;</span>Statement not found</div>';
+    const rows=Ledg.rows(r);
+    let bal=0;
+    const dr=rows.reduce((a,b)=>a+num(b.debit),0), cr=rows.reduce((a,b)=>a+num(b.credit),0);
+    return `
+    <div class="topbtns"><button class="btn sec sm" onclick="UI.back()">&lsaquo; Back</button></div>
+    <div class="card pad" style="margin-bottom:12px">
+      <div class="b">${esc(reqPeriod(r))}</div>
+      <div class="xs muted">${rows.length} entries &middot; uploaded ${r.uploadedAt?dmy(r.uploadedAt):dmy(r.releasedAt||r.at)}</div>
+      <hr class="sep">
+      <div class="kv"><span class="k">Total Debit</span><span class="v num">${inr(dr)}</span></div>
+      <div class="kv"><span class="k">Total Credit</span><span class="v num">${inr(cr)}</span></div>
+      <div class="kv"><span class="k b">Closing Balance</span><span class="v num b">${inr(dr-cr)}</span></div>
+    </div>
+    ${rows.length? '<div class="card tw"><table class="tb"><thead><tr><th>Date</th><th>Particulars</th><th>Voucher</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr></thead><tbody>'+
+      rows.map(x=>{ bal += num(x.debit)-num(x.credit);
+        return '<tr><td>'+dmy(x.date)+'</td><td>'+esc(x.particulars||'—')+'</td><td>'+esc(x.voucher||'')+'</td>'+
+        '<td class="r num">'+(num(x.debit)?inr(x.debit):'')+'</td><td class="r num">'+(num(x.credit)?inr(x.credit):'')+'</td>'+
+        '<td class="r num b">'+inr(bal)+'</td></tr>';}).join('')+'</tbody></table></div>'
+      : '<div class="card empty"><span class="ic">&#128220;</span>The office has not uploaded entries for this period yet</div>'}
+    <div class="xs muted" style="margin:12px 2px">Uploaded by the office. For any mismatch, raise an issue.</div>
     `;
   }},
 
@@ -1362,15 +1399,26 @@ const Party = {
       toast(j && j.ok ? 'Order placed — the office has it' : 'Order saved, but the office could not be reached');
     }catch(e){ toast('Order saved, but the office could not be reached'); }
   },
+  ledgerDur(){
+    const n=parseInt($('#lgDur').value||'0');
+    if(!n) return;                                   // Custom — leave the dates alone
+    $('#lgT').value = todayISO();
+    $('#lgF').value = backISO(n);
+  },
+  ledgerCustom(){ const d=$('#lgDur'); if(d) d.value='0'; },
   async requestLedger(){
-    const m=parseInt($('#lgM').value), y=parseInt($('#lgY').value);
-    if(DB.ledgerReq.find(r=>pmine(r.party)&&r.month===m&&r.year===y))
+    const from=$('#lgF').value, to=$('#lgT').value;
+    if(!from || !to) return toast('Pick both dates');
+    if(from>to) return toast('From date is after the To date');
+    if(DB.ledgerReq.find(r=>pmine(r.party)&&r.from===from&&r.to===to&&r.status!=='Released'))
       return toast('Already requested for this period');
-    const req={id:uid('lr'),party:SESSION.code,partyName:SESSION.name,month:m,year:y,at:Date.now(),status:'Requested'};
+    const req={id:uid('lr'),party:SESSION.code,partyName:SESSION.name,from:from,to:to,
+               month:new Date(to).getMonth(),year:new Date(to).getFullYear(),
+               at:Date.now(),status:'Requested'};
     DB.ledgerReq.push(req); await save('ledgerReq'); UI.render();
     try{
       const j = await apiPost({api:'ledgerreq', req:req});
-      toast(j && j.ok ? 'Ledger requested for '+MONTHS[m]+' '+y : 'Saved, but the office could not be reached');
+      toast(j && j.ok ? 'Ledger requested for '+reqPeriod(req) : 'Saved, but the office could not be reached');
     }catch(e){ toast('Saved, but the office could not be reached'); }
   },
   viewIssue(id){
@@ -1500,17 +1548,33 @@ aissues:{ title:'Issues', sub:()=>DB.issues.filter(i=>i.status!=='Resolved').len
       :'<div class="card empty"><span class="ic">&#128172;</span>No issues raised</div>';
   }},
 
-aledger:{ title:'Ledger Requests', sub:()=>'',
+aledger:{ title:'Ledger Requests', sub:()=>'Upload a statement party by party',
   view(){
     const list=DB.ledgerReq.slice().sort((a,b)=>b.at-a.at);
-    return list.length? '<div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Period</th><th>Requested</th><th class="r">Entries</th><th>Status</th><th></th></tr></thead><tbody>'+
-      list.map(r=>{const n=DB.ledger.filter(x=>String(x.party)===String(r.party)&&new Date(x.date).getMonth()===r.month&&new Date(x.date).getFullYear()===r.year).length;
-        return '<tr><td class="b">'+esc(r.partyName)+'<div class="xs muted">'+esc(r.party)+'</div></td>'+
-        '<td>'+MONTHS[r.month]+' '+r.year+'</td><td>'+dmy(r.at)+'</td><td class="r">'+n+'</td><td>'+stPill(r.status)+'</td>'+
-        '<td class="r">'+(r.status==='Requested'
-          ? '<button class="btn xs ok" onclick="Admin.releaseLedger(\''+r.id+'\')">Mark Sent</button>'
-          : '<button class="btn xs out" onclick="Admin.unrelease(\''+r.id+'\')">Undo</button>')+'</td></tr>';}).join('')+'</tbody></table></div>'
-      :'<div class="card empty"><span class="ic">&#128220;</span>No ledger requests</div>';
+    const pend=list.filter(r=>r.status==='Requested');
+    if(!list.length) return '<div class="card empty"><span class="ic">&#128220;</span>No ledger requests</div>';
+    const row = r => {
+      const n=Ledg.rows(r).length;
+      return '<tr><td class="b">'+esc(r.partyName)+'<div class="xs muted">'+esc(r.party)+'</div></td>'+
+      '<td>'+esc(reqPeriod(r))+'</td><td>'+dmy(r.at)+'</td><td class="r">'+n+'</td><td>'+stPill(r.status==='Released'?'Sent':r.status)+'</td>'+
+      '<td class="r" style="white-space:nowrap">'+
+        '<button class="btn xs" onclick="document.getElementById(\'lf_'+r.id+'\').click()">&#8679; Upload ledger</button> '+
+        (r.status==='Requested'
+          ? '<button class="btn xs out" onclick="Admin.releaseLedger(\''+r.id+'\')">Mark Sent</button>'
+          : '<button class="btn xs out" onclick="Admin.unrelease(\''+r.id+'\')">Undo</button>')+
+        '<input type="file" id="lf_'+r.id+'" class="hide" accept=".xlsx,.xls,.csv" onchange="Upload.pickForParty(\''+r.id+'\',this)">'+
+      '</td></tr>';
+    };
+    return `
+    <div class="card pad" style="margin-bottom:14px;background:#f6f8ff;border-color:#d7e0fb">
+      <div class="b">${pend.length} request(s) waiting</div>
+      <div class="sm muted">Upload each party's statement against their own request — only that party will see it. Nobody else's ledger is touched.</div>
+    </div>
+    ${pend.length? '<div class="sec-t">Waiting</div><div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Period</th><th>Requested</th><th class="r">Entries</th><th>Status</th><th></th></tr></thead><tbody>'+
+      pend.map(row).join('')+'</tbody></table></div>' : ''}
+    <div class="sec-t">All requests</div>
+    <div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Period</th><th>Requested</th><th class="r">Entries</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map(row).join('')}</tbody></table></div>`;
   }},
 
 aupload:{ title:'Data Uploads', sub:()=>'Excel / CSV',
@@ -1805,6 +1869,13 @@ const Admin = {
 /* ---------------- upload + column mapping ---------------- */
 const Upload = {
   pending:null,
+  /* the office uploads one party's statement against their own request */
+  async pickForParty(reqId, inp){
+    const r=DB.ledgerReq.find(x=>x.id===reqId);
+    if(!r) return toast('Request not found');
+    this.forReq=r;
+    await this.pick('ledger', inp);
+  },
   async pick(key, inp){
     const f=inp.files&&inp.files[0]; if(!f) return; inp.value='';
     let rows=[];
@@ -1823,7 +1894,8 @@ const Upload = {
     for(let i=0;i<Math.min(rows.length,25);i++){
       const filled=rows[i].filter(c=>String(c).trim()!=='').length;
       if(filled>=3){ hi=i; break; } }
-    this.pending={key, head:rows[hi].map(h=>String(h).trim()), rows:rows.slice(hi+1)};
+    this.pending={key, head:rows[hi].map(h=>String(h).trim()), rows:rows.slice(hi+1), req:this.forReq||null};
+    this.forReq=null;
     this.mapUI();
   },
   guess(label, head){
@@ -1853,11 +1925,12 @@ const Upload = {
     return i;
   },
   mapUI(){
-    const {key,head,rows}=this.pending; const d=DATASETS[key];
-    UI.sheet('Map columns — '+d.label, `
+    const {key,head,rows,req}=this.pending; const d=DATASETS[key];
+    UI.sheet('Map columns — '+d.label + (req?' · '+req.partyName:''), `
+      ${req?'<div class="card pad sm" style="margin-bottom:12px;background:var(--infobg);border-color:#cfd9fb">Uploading for <b>'+esc(req.partyName)+'</b> ('+esc(req.party)+') &middot; '+esc(reqPeriod(req))+'.<br>Only this party will see these entries. Leave the Party Code column on skip — it is filled in for you.</div>':''}
       <div class="sm muted" style="margin-bottom:12px">${rows.length} data row(s) found. Match your file's columns to the fields below. * is required.</div>
       <div class="mapgrid">
-        ${d.fields.map(f=>{const g=Upload.guess(f[1],head);
+        ${d.fields.filter(f=>!(req && f[0]==='party')).map(f=>{const g=Upload.guess(f[1],head);
           return `<div class="field"><label class="lbl">${esc(f[1])}${f[2]?' *':''}</label>
             <select class="inp" id="map_${f[0]}"><option value="-1">— skip —</option>
             ${head.map((h,i)=>'<option value="'+i+'" '+(i===g?'selected':'')+'>'+esc(h||('Column '+(i+1)))+'</option>').join('')}</select></div>`;}).join('')}
@@ -1870,10 +1943,13 @@ const Upload = {
       <button class="btn full" onclick="Upload.commit()">Import ${rows.length} Rows</button>`);
   },
   async commit(){
-    const {key,rows}=this.pending; const d=DATASETS[key];
+    const {key,rows,req}=this.pending; const d=DATASETS[key];
     const map={}; let miss='';
-    d.fields.forEach(f=>{ const v=parseInt($('#map_'+f[0]).value); map[f[0]]=v;
-      if(f[2] && v<0) miss=f[1]; });
+    d.fields.forEach(f=>{
+      const el=$('#map_'+f[0]);
+      const v = el ? parseInt(el.value) : -1;        // the party column is hidden for a party upload
+      map[f[0]]=v;
+      if(f[2] && v<0 && !(req && f[0]==='party')) miss=f[1]; });
     if(miss) return toast('Map the required field: '+miss);
     const out=[];
     rows.forEach(r=>{
@@ -1886,6 +1962,7 @@ const Upload = {
         else if(f[0]==='date') o[f[0]]=normDate(v);
         else o[f[0]]=v; });
       if(!any) return;
+      if(req) o.party = req.party;                   // every row belongs to the party who asked
       if(key==='stock'){
         const parts=String(o.material||'').split('-').map(x=>x.trim());
         o.style   = o.style || parts[0] || '';
@@ -1914,7 +1991,7 @@ const Upload = {
     const isHead = (cell,hasDate,hasBill,money)=> !!cell && !money && (!anchored || (!hasDate && !hasBill));
     const isClose = (hasDate,hasBill)=> anchored && !hasDate && !hasBill;
 
-    if(['outstanding','ledger','gr','cheques'].includes(key)){
+    if(['outstanding','ledger','gr','cheques'].includes(key) && !req){
       /* A grouped Tally statement prints the shop as a heading row with nothing
          else on it, leaves the party cell blank on every bill underneath, and
          closes the group with a bold total. That same column also carries the
@@ -1953,6 +2030,23 @@ const Upload = {
     DB.unmatchedNames = DB.unmatched.filter(v=>!plooksCode(v));
     if(!out.length) return toast('No usable rows');
     const asOf = $('#stockAsOf') ? $('#stockAsOf').value : '';
+    if(req){
+      // leave every other party's ledger alone; replace this party's entries in this period
+      const inRange = x => {
+        const dt=normDate(String(x.date||''));
+        return req.from && req.to ? (dt>=req.from && dt<=req.to) : true;
+      };
+      DB.ledger = DB.ledger.filter(x=>!(pis(x.party, req.party) && inRange(x))).concat(out);
+      await save('ledger');
+      req.status='Released'; req.releasedAt=Date.now(); req.uploadedAt=Date.now(); req.entries=out.length;
+      await save('ledgerReq');
+      UI.close(); UI.render();
+      const okR = await syncUp('ledger');
+      await syncUp('ledgerReq');
+      toast(out.length+' entries uploaded for '+req.partyName+' — '+
+            (okR?'only they can see it now':'saved here only, office sheet not updated'));
+      return;
+    }
     DB[d.key] = $('#mapMode').value==='append' ? DB[d.key].concat(out) : out;
     await save(d.key);
     if(key==='stock' && asOf){ DB.settings.stockAsOf=asOf; await save('settings'); }
@@ -1970,6 +2064,28 @@ const Upload = {
     } else {
       toast(out.length+' rows imported into '+d.label);
     }
+  }
+};
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+function backISO(months){ const d=new Date(); d.setMonth(d.getMonth()-months); return d.toISOString().slice(0,10); }
+/* a request may be an old month/year one or a new from/to one */
+function reqPeriod(r){
+  if(r.from && r.to) return dmy(r.from)+' to '+dmy(r.to);
+  if(r.month!=null && r.year) return MONTHS[r.month]+' '+r.year;
+  return '—';
+}
+const Ledg = {
+  /* the rows the office uploaded for this request: that party, that period */
+  rows(r){
+    const inRange = d => {
+      if(!d) return false;
+      if(r.from && r.to) return d>=r.from && d<=r.to;
+      const t=new Date(d);
+      return t.getMonth()===r.month && t.getFullYear()===r.year;
+    };
+    return DB.ledger
+      .filter(x=>pis(x.party, r.party) && inRange(normDate(String(x.date||''))))
+      .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
   }
 };
 function normDate(v){
