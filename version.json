@@ -1,4 +1,4 @@
 {
- "version": "2.6.0",
- "notes": "Ledger: request any date range or a 6-month / 1-year period, and the office uploads each party's statement against their own request."
+ "version": "2.6.1",
+ "notes": "A party's ledger file now imports straight away — no column mapping."
 }

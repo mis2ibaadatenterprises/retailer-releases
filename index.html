@@ -1896,7 +1896,32 @@ const Upload = {
       if(filled>=3){ hi=i; break; } }
     this.pending={key, head:rows[hi].map(h=>String(h).trim()), rows:rows.slice(hi+1), req:this.forReq||null};
     this.forReq=null;
+    if(this.pending.req) return this.autoLedger();   // a party's statement needs no mapping
     this.mapUI();
+  },
+  /* A ledger statement always has the same columns, so find them and import.
+     Only if the file does not look like a ledger do we fall back to mapping. */
+  autoLedger(){
+    const head=this.pending.head.map(h=>String(h).toLowerCase().replace(/[^a-z0-9]/g,''));
+    const find=(...pats)=>{
+      for(const pat of pats){ const i=head.findIndex(h=>h===pat); if(i>=0) return i; }
+      for(const pat of pats){ const i=head.findIndex(h=>h.indexOf(pat)>=0); if(i>=0) return i; }
+      return -1;
+    };
+    const m={
+      party:-1,
+      date:        find('date','dt','transactiondate','vchdate','voucherdate'),
+      particulars: find('particulars','narration','description','details','ledgername','remarks'),
+      voucher:     find('vchno','voucherno','vchnumber','voucher','billno','invoiceno','refno','docno','ref'),
+      debit:       find('debit','dr','dramount','debitamount'),
+      credit:      find('credit','cr','cramount','creditamount')
+    };
+    if(m.date<0 || (m.debit<0 && m.credit<0)){
+      toast('That file does not look like a ledger — map the columns');
+      return this.mapUI();
+    }
+    this.automap=m;
+    this.commit();
   },
   guess(label, head){
     const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -1944,10 +1969,12 @@ const Upload = {
   },
   async commit(){
     const {key,rows,req}=this.pending; const d=DATASETS[key];
+    const auto=this.automap; this.automap=null;
     const map={}; let miss='';
     d.fields.forEach(f=>{
-      const el=$('#map_'+f[0]);
-      const v = el ? parseInt(el.value) : -1;        // the party column is hidden for a party upload
+      let v;
+      if(auto) v = (auto[f[0]]==null ? -1 : auto[f[0]]);
+      else { const el=$('#map_'+f[0]); v = el ? parseInt(el.value) : -1; }
       map[f[0]]=v;
       if(f[2] && v<0 && !(req && f[0]==='party')) miss=f[1]; });
     if(miss) return toast('Map the required field: '+miss);
@@ -2031,6 +2058,8 @@ const Upload = {
     if(!out.length) return toast('No usable rows');
     const asOf = $('#stockAsOf') ? $('#stockAsOf').value : '';
     if(req){
+      const cols=[]; if(map.particulars>=0) cols.push('particulars'); if(map.voucher>=0) cols.push('voucher');
+      if(map.debit>=0) cols.push('debit'); if(map.credit>=0) cols.push('credit');
       // leave every other party's ledger alone; replace this party's entries in this period
       const inRange = x => {
         const dt=normDate(String(x.date||''));
@@ -2043,11 +2072,11 @@ const Upload = {
       UI.close(); UI.render();
       const okR = await syncUp('ledger');
       await syncUp('ledgerReq');
-      toast(out.length+' entries uploaded for '+req.partyName+' — '+
+      toast(out.length+' entries uploaded for '+req.partyName+' (date, '+cols.join(', ')+') — '+
             (okR?'only they can see it now':'saved here only, office sheet not updated'));
       return;
     }
-    DB[d.key] = $('#mapMode').value==='append' ? DB[d.key].concat(out) : out;
+    DB[d.key] = ($('#mapMode')&&$('#mapMode').value==='append') ? DB[d.key].concat(out) : out;
     await save(d.key);
     if(key==='stock' && asOf){ DB.settings.stockAsOf=asOf; await save('settings'); }
     if(key==='sales'){ await Admin.syncParties(); }
