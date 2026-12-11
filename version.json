@@ -1,4 +1,4 @@
 {
- "version": "2.4.0",
- "notes": "Style photos from the catalogue now show for every user, cropped out of the PDF and served from Drive."
+ "version": "2.5.0",
+ "notes": "Each party now sees only the divisions it buys, and JFH is gone everywhere."
 }

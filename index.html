@@ -447,7 +447,7 @@ const P = {
   settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
-  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg',
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap',
   session:'app/session'
 };
 const DB = {};           // in-memory working copy
@@ -461,6 +461,7 @@ async function loadAll(){
   DB.stock      = await Store.get(P.stock, []);
   DB.styles     = await Store.get(P.styles, []);   // style master from the STYLE STOCK Update sheet
   DB.catimg     = await Store.get(P.catimg, {});   // style photos cropped from the catalogue PDF
+  DB.divmap     = await Store.get(P.divmap, {});   // which divisions each party buys
   DB.sales      = await Store.get(P.sales, []);
   DB.catalogues = await Store.get(P.catalogues, []);
   DB.orders     = await Store.get(P.orders, []);
@@ -475,7 +476,7 @@ async function loadAll(){
 /* Reloading the page used to drop the sign-in, which made picking up a new
    build a fight: every refresh threw you back to the login screen. The signed
    in user is kept until Sign Out is tapped. */
-async function keepSession(){ try{ await Store.set(P.session, SESSION); }catch(e){} }
+async function keepSession(){ Stk._allow=null; Stk._allowFor=null; try{ await Store.set(P.session, SESSION); }catch(e){} }
 async function dropSession(){ try{ await Store.set(P.session, null); }catch(e){} }
 async function save(k){ if(k==='parties') PMAP=null; await Store.set(P[k], DB[k]); }
 
@@ -950,6 +951,37 @@ const Stk = {
     this._m=m; this._mLen=(DB.styles||[]).length; return m;
   },
   div(style){ const m=this.master()[style]; return m? (m.div||'') : ''; },
+  /* every division a style belongs to — a P2 code is also tracked in P1 */
+  divsOf(style){
+    const m=this.master()[style]; if(!m) return [];
+    const d=String(m.divs||'').trim();
+    return d ? d.split('·').map(x=>x.trim()).filter(Boolean) : (m.div?[m.div]:[]);
+  },
+  /* the divisions this party buys; admin sees everything */
+  allowed(){
+    if(!SESSION || SESSION.role==='admin') return null;          // null = no limit
+    if(this._allow && this._allowFor===SESSION.code) return this._allow;
+    const map=DB.divmap||{};
+    let rec = map[SESSION.code];
+    if(!rec){                                                     // match on name, or on the account number
+      const key=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+      const tail=v=>{ const p=String(v||'').split(/[^A-Za-z0-9]+/).filter(Boolean); 
+                      const t=p.length?p[p.length-1]:''; return /^\d{4,}$/.test(t)?t:''; };
+      const wantK=key(SESSION.code), wantN=key(SESSION.name), wantT=tail(SESSION.code);
+      for(const c in map){
+        if(key(c)===wantK || (wantT && tail(c)===wantT) || (wantN && key(map[c].name)===wantN)){ rec=map[c]; break; }
+      }
+    }
+    this._allowFor=SESSION.code;
+    this._allow = (rec && rec.div && rec.div.length) ? rec.div.slice() : null;
+    return this._allow;
+  },
+  visible(style){
+    const a=this.allowed(); if(!a) return true;
+    const d=this.divsOf(style);
+    if(!d.length) return false;                                   // not in the style sheet
+    return d.some(x=>a.indexOf(x)>=0);
+  },
   /* the sizes that division normally sells, for a style with no rows today */
   divSizes(division){
     if(!division) return [];
@@ -1011,9 +1043,15 @@ const Stk = {
       seen[code]={code, name:code, range:m.div||'', rate:0, qty:num(m.qty)};
       out.push(seen[code]);
     });
-    return out;
+    const a=this.allowed();
+    return out.filter(st=>this.visible(st.code)).map(st=>{
+      // a code tracked in two tabs is grouped under the division this party buys
+      if(a){ const d=this.divsOf(st.code);
+        if(d.length>1){ const hit=d.find(x=>a.indexOf(x)>=0); if(hit) st.range=hit; } }
+      return st;
+    });
   },
-  has(style){ return DB.stock.some(r=>r.style===style) || !!this.master()[style]; },
+  has(style){ return this.visible(style) && (DB.stock.some(r=>r.style===style) || !!this.master()[style]); },
   styleQty(style){
     const r=this.rows(style);
     if(r.length) return r.reduce((a,b)=>a+num(b.qty),0);
@@ -1090,7 +1128,9 @@ function styleSelect(cur){
 }
 PARTY_PAGES.style = { title:'Order Entry', sub:()=>UI.ctx.code||'',
   view(){
-    const code=UI.ctx.code, mats=Stk.materials(code), sizes=Stk.sizes(code), info=Stk.info(code);
+    const code=UI.ctx.code;
+    if(!Stk.visible(code)) return '<div class="card empty"><span class="ic">&#128230;</span>This style is not in your divisions</div>';
+    const mats=Stk.materials(code), sizes=Stk.sizes(code), info=Stk.info(code);
     const si=(DB.styleinfo||{})[code]||{};
     if(!mats.length) return '<div class="card empty"><span class="ic">&#128230;</span>This style is not in the style sheet or the stock file</div>';
     const sheetOnly = Stk.sheetOnly(code);
@@ -1563,6 +1603,7 @@ aset:{ title:'Settings', sub:()=>'',
         <button class="btn full" onclick="pullStockFromBoard(true)">Pull stock now</button>
         <button class="btn out full sm" style="margin-top:8px" onclick="pullStylesFromBoard(true)">Reload style list (all divisions)</button>
         <button class="btn out full sm" style="margin-top:8px" onclick="pullCatalogueImages(true)">Reload catalogue photos</button>
+        <button class="btn out full sm" style="margin-top:8px" onclick="pullDivMap(true)">Reload party divisions</button>
         <div class="xs muted" style="margin-top:9px">
           ${DB.settings.stockAsOf?'Stock as on <b>'+dmy(DB.settings.stockAsOf)+'</b>'+(DB.settings.stockFile?' &middot; '+esc(DB.settings.stockFile):''):'No stock pulled yet'}
           &middot; ${DB.stock.length} rows</div>
@@ -1996,6 +2037,27 @@ async function pullStockFromBoard(manual){
   }
 }
 
+/* ---------------- which divisions each party buys ---------------- */
+async function pullDivMap(manual){
+  const base=((DB.settings.stockApi||RC_API)||'').trim();
+  if(!base){ if(manual) toast('Set the Stock API URL in Settings first'); return false; }
+  try{
+    const url = base + (base.indexOf('?')>=0 ? '&' : '?') + 'api=divmap&t=' + Date.now();
+    const r = await fetch(url, {cache:'no-store'});
+    const j = await r.json();
+    if(!j || !j.ok || !j.parties) throw new Error((j && j.error) || 'no division map');
+    const n = Object.keys(j.parties).length;
+    if(!n) throw new Error('division map is empty');
+    DB.divmap = j.parties; Stk._allow=null;
+    await save('divmap');
+    if(manual){ if(SESSION) UI.render(); toast(n+' parties mapped to their divisions'); }
+    return true;
+  }catch(e){
+    if(manual) toast('Could not load the division map: ' + (e.message||e));
+    return false;
+  }
+}
+
 /* ---------------- catalogue photos ---------------- */
 async function pullCatalogueImages(manual){
   const base=((DB.settings.stockApi||RC_API)||'').trim();
@@ -2319,6 +2381,7 @@ function startApp(){
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   pullStylesFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   if(!Object.keys(DB.catimg||{}).length) pullCatalogueImages(false).then(ok=>{ if(ok && SESSION) UI.render(); });
+  pullDivMap(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   checkForUpdate();
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkForUpdate(); });
   $('#lpass').addEventListener('keydown',e=>{ if(e.key==='Enter') Auth.login(); });
