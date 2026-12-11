@@ -426,6 +426,7 @@ async function renderStylePdf(code){
   const si=(DB.styleinfo||{})[code];
   const wrap=document.getElementById('styleCanvasWrap');
   if(!wrap || !si || !si.page) return;
+  if(catPhoto(code)) return;          // a cropped photo is already showing
   try{
     const buf = await IDB.get('pdf:'+si.cat);
     if(!buf){ wrap.innerHTML='<div class="xs muted" style="padding:14px;text-align:center">Catalogue page '+si.page+'<br>(PDF not on this device)</div>'; return; }
@@ -446,7 +447,7 @@ const P = {
   settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
-  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles',
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg',
   session:'app/session'
 };
 const DB = {};           // in-memory working copy
@@ -459,6 +460,7 @@ async function loadAll(){
   DB.ledgerReq  = await Store.get(P.ledgerReq, []);
   DB.stock      = await Store.get(P.stock, []);
   DB.styles     = await Store.get(P.styles, []);   // style master from the STYLE STOCK Update sheet
+  DB.catimg     = await Store.get(P.catimg, {});   // style photos cropped from the catalogue PDF
   DB.sales      = await Store.get(P.sales, []);
   DB.catalogues = await Store.get(P.catalogues, []);
   DB.orders     = await Store.get(P.orders, []);
@@ -1112,7 +1114,10 @@ PARTY_PAGES.style = { title:'Order Entry', sub:()=>UI.ctx.code||'',
     <div class="swrap">
       <div>
         <div class="panel"><div class="pb">
-          <div class="simg" id="styleCanvasWrap" style="aspect-ratio:auto;min-height:110px">${si.page?'<div class="xs muted" style="padding:14px;text-align:center">Loading catalogue page…</div>':'<div class="xs muted" style="text-align:center;padding:14px">No catalogue page<br>for this style</div>'}</div>
+          <div class="simg" id="styleCanvasWrap" style="aspect-ratio:auto;min-height:110px">${
+            catPhoto(code) ? '<img src="'+catPhoto(code)+'" alt="'+esc(code)+'" style="width:100%;height:auto;display:block;border-radius:8px">'
+            : si.page ? '<div class="xs muted" style="padding:14px;text-align:center">Loading catalogue page…</div>'
+            : '<div class="xs muted" style="text-align:center;padding:14px">No catalogue photo<br>for this style</div>'}</div>
           <div style="margin-top:10px">
             <div class="kv"><span class="k">Style #</span><span class="v">${esc(info.code)}</span></div>
             <div class="kv"><span class="k">Style Name</span><span class="v">${esc(info.name)}</span></div>
@@ -1557,6 +1562,7 @@ aset:{ title:'Settings', sub:()=>'',
         <div class="xs muted" style="margin-bottom:11px">The app reads the evening stock Excel from the Godown Daily Board every time it opens &mdash; nobody uploads it twice. Pull it by hand here if the godown re-uploads mid-day.</div>
         <button class="btn full" onclick="pullStockFromBoard(true)">Pull stock now</button>
         <button class="btn out full sm" style="margin-top:8px" onclick="pullStylesFromBoard(true)">Reload style list (all divisions)</button>
+        <button class="btn out full sm" style="margin-top:8px" onclick="pullCatalogueImages(true)">Reload catalogue photos</button>
         <div class="xs muted" style="margin-top:9px">
           ${DB.settings.stockAsOf?'Stock as on <b>'+dmy(DB.settings.stockAsOf)+'</b>'+(DB.settings.stockFile?' &middot; '+esc(DB.settings.stockFile):''):'No stock pulled yet'}
           &middot; ${DB.stock.length} rows</div>
@@ -1990,6 +1996,32 @@ async function pullStockFromBoard(manual){
   }
 }
 
+/* ---------------- catalogue photos ---------------- */
+async function pullCatalogueImages(manual){
+  const base=((DB.settings.stockApi||RC_API)||'').trim();
+  if(!base){ if(manual) toast('Set the Stock API URL in Settings first'); return false; }
+  try{
+    const url = base + (base.indexOf('?')>=0 ? '&' : '?') + 'api=catimg&t=' + Date.now();
+    const r = await fetch(url, {cache:'no-store'});
+    const j = await r.json();
+    if(!j || !j.ok || !j.images) throw new Error((j && j.error) || 'no catalogue photos');
+    const n = Object.keys(j.images).length;
+    if(!n) throw new Error('no catalogue photos yet');
+    DB.catimg = j.images;
+    DB.settings.catBuilt = j.built || '';
+    await save('catimg'); await save('settings');
+    if(manual){ if(SESSION) UI.render(); toast(n+' catalogue photos loaded'); }
+    return true;
+  }catch(e){
+    if(manual) toast('Could not load catalogue photos: ' + (e.message||e));
+    return false;
+  }
+}
+function catPhoto(code){
+  const m=DB.catimg||{};
+  return m[code] || m[String(code).toUpperCase()] || '';
+}
+
 /* ---------------- style master from the STYLE STOCK Update sheet ---------------- */
 async function pullStylesFromBoard(manual){
   const base=((DB.settings.stockApi||RC_API)||'').trim();
@@ -2286,6 +2318,7 @@ function startApp(){
   if(DB.session && DB.session.code){ SESSION=DB.session; startApp(); }
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   pullStylesFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
+  if(!Object.keys(DB.catimg||{}).length) pullCatalogueImages(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   checkForUpdate();
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkForUpdate(); });
   $('#lpass').addEventListener('keydown',e=>{ if(e.key==='Enter') Auth.login(); });
