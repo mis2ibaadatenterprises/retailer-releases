@@ -1,4 +1,4 @@
 {
- "version": "2.1.5",
- "notes": "Stays signed in across a reload, and Update now installs a new build in one step."
+ "version": "2.3.0",
+ "notes": "Order Place now lists every style of every division from the STYLE STOCK Update sheet — 362 styles — with size-wise stock merged from the SPM, P1, P2, Kids and PR1 daily files."
 }

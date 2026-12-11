@@ -446,7 +446,7 @@ const P = {
   settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
-  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo',
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles',
   session:'app/session'
 };
 const DB = {};           // in-memory working copy
@@ -458,6 +458,7 @@ async function loadAll(){
   DB.ledger     = await Store.get(P.ledger, []);
   DB.ledgerReq  = await Store.get(P.ledgerReq, []);
   DB.stock      = await Store.get(P.stock, []);
+  DB.styles     = await Store.get(P.styles, []);   // style master from the STYLE STOCK Update sheet
   DB.sales      = await Store.get(P.sales, []);
   DB.catalogues = await Store.get(P.catalogues, []);
   DB.orders     = await Store.get(P.orders, []);
@@ -940,30 +941,82 @@ function orderRow(o){ return '<div class="item clickable" onclick="UI.go(\'order
 /* ---------- ORDER PLACE / STOCK ---------- */
 const Stk = {
   rows(style){ return DB.stock.filter(r=>r.style===style); },
+  /* every style of every division, from the STYLE STOCK Update sheet */
+  master(){
+    if(this._m && this._mLen===(DB.styles||[]).length) return this._m;
+    const m={}; (DB.styles||[]).forEach(r=>{ if(r && r.code) m[String(r.code).trim()]=r; });
+    this._m=m; this._mLen=(DB.styles||[]).length; return m;
+  },
+  div(style){ const m=this.master()[style]; return m? (m.div||'') : ''; },
+  /* the sizes that division normally sells, for a style with no rows today */
+  divSizes(division){
+    if(!division) return [];
+    this._ds = (this._dsLen===DB.stock.length) ? (this._ds||{}) : {};
+    this._dsLen=DB.stock.length;
+    if(this._ds[division]) return this._ds[division];
+    const mstr=this.master(), c={};
+    DB.stock.forEach(r=>{ const d=mstr[r.style] && mstr[r.style].div;
+      if(d===division) c[String(r.size)]=(c[String(r.size)]||0)+1; });
+    const z=Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,12);
+    this._ds[division]=this.sortSizes(z);
+    return this._ds[division];
+  },
+  sortSizes(z){
+    const ord=['XS','S','M','L','XL','XXL','XXXL','3XL','4XL','5XL'];
+    return z.slice().sort((a,b)=>{
+      const na=parseFloat(a), nb=parseFloat(b);
+      if(!isNaN(na)&&!isNaN(nb)) return na-nb;
+      const ia=ord.indexOf(String(a).toUpperCase()), ib=ord.indexOf(String(b).toUpperCase());
+      if(ia>=0&&ib>=0) return ia-ib;
+      if(ia>=0) return -1; if(ib>=0) return 1;
+      return String(a).localeCompare(String(b));
+    });
+  },
   materials(style){
     const seen={}, out=[];
     this.rows(style).forEach(r=>{ if(seen[r.material]) return;
       seen[r.material]=1; out.push({material:r.material, colour:r.colour||'—', pack:r.packcode||'',
         rate:num(r.rate), product:r.product||'', range:r.range||''}); });
+    if(!out.length && this.master()[style]){
+      // in the style sheet but not in today's division file — still orderable
+      out.push({material:style+'-ASSTD', colour:'—', pack:'', rate:0, product:'', range:this.div(style)});
+    }
     return out;
   },
   sizes(style){
     const z=[...new Set(this.rows(style).map(r=>String(r.size)))];
-    return z.sort((a,b)=>{ const na=parseFloat(a), nb=parseFloat(b);
-      if(!isNaN(na)&&!isNaN(nb)) return na-nb; return String(a).localeCompare(String(b)); });
+    if(!z.length) return this.divSizes(this.div(style));
+    return this.sortSizes(z);
   },
   cell(material,size){ return DB.stock.find(r=>r.material===material && String(r.size)===String(size)); },
-  info(style){ const r=this.rows(style)[0]; return r? {code:style, name:r.product||style, range:r.range||'',
-    rate:num(r.rate)} : {code:style, name:style, range:'', rate:0}; },
+  info(style){
+    const r=this.rows(style)[0], m=this.master()[style];
+    if(r) return {code:style, name:r.product||style, range:r.range||(m&&m.div)||'', rate:num(r.rate)};
+    return {code:style, name:style, range:(m&&m.div)||'', rate:0};
+  },
+  /* no size rows today — the sheet still knows the stock in hand */
+  sheetOnly(style){ return !this.rows(style).length && !!this.master()[style]; },
   styleList(){
-    const seen={}, out=[];
+    const seen={}, out=[], mstr=this.master();
     DB.stock.forEach(r=>{ if(seen[r.style]){ seen[r.style].qty+=num(r.qty); return; }
-      seen[r.style]={code:r.style, name:r.product||r.style, range:r.range||'', rate:num(r.rate), qty:num(r.qty)};
+      const m=mstr[r.style];
+      seen[r.style]={code:r.style, name:r.product||r.style, range:r.range||(m&&m.div)||'',
+        rate:num(r.rate), qty:num(r.qty)};
       out.push(seen[r.style]); });
+    Object.keys(mstr).forEach(code=>{
+      if(seen[code]) return;
+      const m=mstr[code];
+      seen[code]={code, name:code, range:m.div||'', rate:0, qty:num(m.qty)};
+      out.push(seen[code]);
+    });
     return out;
   },
-  has(style){ return DB.stock.some(r=>r.style===style); },
-  styleQty(style){ return this.rows(style).reduce((a,b)=>a+num(b.qty),0); }
+  has(style){ return DB.stock.some(r=>r.style===style) || !!this.master()[style]; },
+  styleQty(style){
+    const r=this.rows(style);
+    if(r.length) return r.reduce((a,b)=>a+num(b.qty),0);
+    const m=this.master()[style]; return m? num(m.qty) : 0;
+  }
 };
 const Sales = {
   periods(){ return [...new Set(DB.sales.map(r=>r.period).filter(Boolean))].sort(); },
@@ -1037,7 +1090,8 @@ PARTY_PAGES.style = { title:'Order Entry', sub:()=>UI.ctx.code||'',
   view(){
     const code=UI.ctx.code, mats=Stk.materials(code), sizes=Stk.sizes(code), info=Stk.info(code);
     const si=(DB.styleinfo||{})[code]||{};
-    if(!mats.length) return '<div class="card empty"><span class="ic">&#128230;</span>This style is not in the current stock file</div>';
+    if(!mats.length) return '<div class="card empty"><span class="ic">&#128230;</span>This style is not in the style sheet or the stock file</div>';
+    const sheetOnly = Stk.sheetOnly(code);
     const mine=Sales.forParty(SESSION.code).filter(r=>r.style===code);
     return `
     <div class="topbtns">
@@ -1051,7 +1105,7 @@ PARTY_PAGES.style = { title:'Order Entry', sub:()=>UI.ctx.code||'',
         <div><div class="lbl" style="margin-bottom:4px">Style No</div>${styleSelect(code)}</div>
         <div style="flex:1;min-width:0">
           <div class="b" style="font-size:15px">${esc(info.name)}</div>
-          <div class="xs muted">${esc(info.range||'—')} &middot; ${Stk.styleQty(code)} pcs in stock</div>
+          <div class="xs muted">${esc(((Stk.master()[code]||{}).divs)||info.range||'—')} &middot; ${Stk.styleQty(code)} pcs in stock${sheetOnly?' &middot; size-wise stock not in today\'s file':''}</div>
         </div>
       </div>
     </div>
@@ -1502,6 +1556,7 @@ aset:{ title:'Settings', sub:()=>'',
         <div class="b" style="margin-bottom:4px">Daily Board &mdash; Stock Link</div>
         <div class="xs muted" style="margin-bottom:11px">The app reads the evening stock Excel from the Godown Daily Board every time it opens &mdash; nobody uploads it twice. Pull it by hand here if the godown re-uploads mid-day.</div>
         <button class="btn full" onclick="pullStockFromBoard(true)">Pull stock now</button>
+        <button class="btn out full sm" style="margin-top:8px" onclick="pullStylesFromBoard(true)">Reload style list (all divisions)</button>
         <div class="xs muted" style="margin-top:9px">
           ${DB.settings.stockAsOf?'Stock as on <b>'+dmy(DB.settings.stockAsOf)+'</b>'+(DB.settings.stockFile?' &middot; '+esc(DB.settings.stockFile):''):'No stock pulled yet'}
           &middot; ${DB.stock.length} rows</div>
@@ -1891,87 +1946,152 @@ async function pullStockFromBoard(manual){
     if(!j || !j.ok) throw new Error((j && j.error) || 'no stock file');
     if(!window.XLSX) throw new Error('spreadsheet reader not loaded');
 
-    const bin = atob(j.b64);
-    const bytes = new Uint8Array(bin.length);
-    for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
-    const wb = XLSX.read(bytes, {type:'array', raw:false});
-    const ws = wb.Sheets[wb.SheetNames[0]];
-    let rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:''});
-    rows = rows.filter(r2=>r2 && r2.some(c=>String(c).trim()!==''));
-    if(rows.length<2) throw new Error('file looks empty');
+    // the API sends one file per division (SPM, P1, P2, KIDS, PR1).
+    // an older API sends a single file — handle both.
+    const files = (Array.isArray(j.files) && j.files.length)
+      ? j.files
+      : [{key:'', name:j.name||'', asOf:j.asOf||'', b64:j.b64}];
 
-    let hi=0;
-    for(let i=0;i<Math.min(rows.length,25);i++){
-      if(rows[i].filter(c=>String(c).trim()!=='').length>=3){ hi=i; break; } }
-    const head = rows[hi].map(h=>String(h).trim().toLowerCase().replace(/[^a-z]/g,''));
-    const col  = n => head.findIndex(h=>h.indexOf(n)>=0);
-    const iMat=col('itemdesc'), iSty=col('style'), iPro=col('productdesc'), iRng=col('range'),
-          iCol=(col('colourdesc')>=0?col('colourdesc'):col('colordesc')),
-          iSz=col('size'), iRate=col('costprice'), iQty=(col('curqty')>=0?col('curqty'):col('qty'));
-    // the Daily Board file is a pivot: material code down the side, sizes across the top
-    if(iMat<0 || iSz<0){
-      const hdr = rows[hi].map(h=>String(h).trim());
-      const sizes = hdr.slice(1).filter(h=>h!=='');
-      if(!sizes.length) throw new Error('could not recognise the stock file layout');
-      const prev = {};
-      DB.stock.forEach(r=>{ prev[r.material+'|'+r.size]=r; });
-      const po=[];
-      rows.slice(hi+1).forEach(r2=>{
-        const mat=String(r2[0]||'').trim();
-        if(!mat || /^(grand )?total/i.test(mat)) return;
-        const p=mat.split('-');
-        sizes.forEach((z,zi)=>{
-          const was=prev[mat+'|'+z];
-          po.push({
-            material: mat,
-            style:   (was && was.style)   || p[0] || mat,
-            packcode: p[1] || '',
-            product: (was && was.product) || '',
-            range:   (was && was.range)   || '',
-            colour:  (was && was.colour)  || p.slice(2).join('-') || '-',
-            size:    z,
-            rate:    was ? num(was.rate) : 0,
-            qty:     num(r2[zi+1])
-          });
-        });
-      });
-      if(!po.length) throw new Error('no stock rows in that file');
-      DB.stock = po;
-      DB.settings.stockAsOf = j.asOf || new Date().toISOString().slice(0,10);
-      DB.settings.stockFile = j.name || '';
-      await save('stock'); await save('settings');
-      if(manual){ if(SESSION) UI.render(); toast(po.length + ' rows pulled - stock as on ' + dmy(DB.settings.stockAsOf)); }
-      return true;
-    }
-
-    const out=[];
-    rows.slice(hi+1).forEach(r2=>{
-      const mat=String(r2[iMat]||'').trim(); if(!mat) return;
-      const p=mat.split('-');
-      out.push({
-        material: mat,
-        style:   (iSty>=0 ? String(r2[iSty]).trim() : '') || p[0] || mat,
-        packcode: p[1] || '',
-        product: iPro>=0 ? String(r2[iPro]).trim() : '',
-        range:   iRng>=0 ? String(r2[iRng]).trim() : '',
-        colour:  (iCol>=0 ? String(r2[iCol]).trim() : '') || p.slice(2).join('-') || '-',
-        size:    String(r2[iSz]||'').trim(),
-        rate:    num(r2[iRate]),
-        qty:     num(r2[iQty])
-      });
+    // carry everything we already know forward at zero, so a style that is
+    // out of stock today still stays searchable and orderable
+    const map = {}, meta = {};
+    DB.stock.forEach(r=>{
+      const k = r.material+'|'+r.size;
+      map[k]  = {...r, qty:0};
+      meta[r.material] = meta[r.material] || r;
     });
-    if(!out.length) throw new Error('no stock rows in that file');
 
-    DB.stock = out;
+    let used=[], rowsSeen=0;
+    for(const f of files){
+      if(!f || !f.b64) continue;
+      let parsed;
+      try{ parsed = parseStockBook(f.b64, meta); }
+      catch(err){ continue; }
+      if(!parsed.length) continue;
+      parsed.forEach(p=>{ map[p.material+'|'+p.size] = p; });
+      rowsSeen += parsed.length;
+      used.push((f.key||'').trim() || (f.name||'file'));
+    }
+    if(!rowsSeen) throw new Error('could not read any stock file');
+
+    DB.stock = Object.values(map); Stk._ds=null; Stk._dsLen=-1;
     DB.settings.stockAsOf = j.asOf || new Date().toISOString().slice(0,10);
-    DB.settings.stockFile = j.name || '';
+    DB.settings.stockFile = used.join(', ');
     await save('stock'); await save('settings');
-    if(manual){ if(SESSION) UI.render(); toast(out.length + ' rows pulled — stock as on ' + dmy(DB.settings.stockAsOf)); }
+    if(manual){
+      if(SESSION) UI.render();
+      const styles = new Set(DB.stock.map(r=>r.style)).size;
+      toast(styles+' styles · '+rowsSeen+' rows pulled ('+used.join(', ')+') — stock as on '+dmy(DB.settings.stockAsOf));
+    }
     return true;
   }catch(e){
     if(manual) toast('Could not pull stock: ' + (e.message||e));
     return false;
   }
+}
+
+/* ---------------- style master from the STYLE STOCK Update sheet ---------------- */
+async function pullStylesFromBoard(manual){
+  const base=((DB.settings.stockApi||RC_API)||'').trim();
+  if(!base){ if(manual) toast('Set the Stock API URL in Settings first'); return false; }
+  try{
+    const url = base + (base.indexOf('?')>=0 ? '&' : '?') + 'api=styles&t=' + Date.now();
+    const r = await fetch(url, {cache:'no-store'});
+    const j = await r.json();
+    if(!j || !j.ok || !Array.isArray(j.rows)) throw new Error((j && j.error) || 'no style sheet');
+    const cols = j.cols || ['code','div','divs','avg','max','qty','rem'];
+    const rows = j.rows.map(a=>{ const o={}; cols.forEach((c,i)=>o[c]=a[i]); 
+      return {code:String(o.code||'').trim(), div:String(o.div||'').trim(), divs:String(o.divs||'').trim(),
+              avg:num(o.avg), max:num(o.max), qty:num(o.qty), rem:String(o.rem||'').trim()}; })
+      .filter(x=>x.code);
+    if(!rows.length) throw new Error('style sheet is empty');
+    DB.styles = rows; Stk._m=null; Stk._ds=null;
+    DB.settings.stylesAsOf = j.asOf || '';
+    await save('styles'); await save('settings');
+    if(manual){ if(SESSION) UI.render(); toast(rows.length+' styles loaded from the style sheet'); }
+    return true;
+  }catch(e){
+    if(manual) toast('Could not load styles: ' + (e.message||e));
+    return false;
+  }
+}
+
+/* Reads one stock workbook, whatever shape the division exports it in:
+     a) ItemDesc / Size / BatchNo / CurBalQty        (P1, P2)  — batches summed
+     b) Style / Color / Size / BatchNo / CurBalQty   (SPM)     — batches summed
+     c) Row Labels + sizes across the top            (KIDS, PR1) — a pivot
+   `meta` carries product / range / rate we already knew for a material. */
+function parseStockBook(b64, meta){
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+  const wb = XLSX.read(bytes, {type:'array', raw:false});
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  let rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:''});
+  rows = rows.filter(r=>r && r.some(c=>String(c).trim()!==''));
+  if(rows.length<2) return [];
+
+  let hi=0;
+  for(let i=0;i<Math.min(rows.length,25);i++){
+    if(rows[i].filter(c=>String(c).trim()!=='').length>=2){ hi=i; break; } }
+  const head = rows[hi].map(h=>String(h).trim().toLowerCase().replace(/[^a-z]/g,''));
+  const col  = n => head.findIndex(h=>h.indexOf(n)>=0);
+  const iMat=col('itemdesc'), iSty=col('style'), iPro=col('productdesc'), iRng=col('range'),
+        iCol=(col('colourdesc')>=0?col('colourdesc'):(col('colour')>=0?col('colour'):col('color'))),
+        iSz=col('size'), iRate=col('costprice'),
+        iQty=(col('curbalqty')>=0?col('curbalqty'):(col('curqty')>=0?col('curqty'):col('qty')));
+
+  const out={};
+  const put=(material, style, colour, size, qty, product, range, rate)=>{
+    material=String(material).trim(); size=String(size).trim();
+    if(!material || !size || /^(grand )?total/i.test(material)) return;
+    const was = meta[material] || {};
+    const k = material+'|'+size;
+    if(out[k]){ out[k].qty += num(qty); return; }          // same material/size in another batch
+    const p = material.split('-');
+    out[k] = {
+      material,
+      style:    String(style||'').trim() || was.style || p[0] || material,
+      packcode: p.length>2 ? (p[1]||'') : (was.packcode||''),
+      product:  String(product||'').trim() || was.product || '',
+      range:    String(range||'').trim()   || was.range   || '',
+      colour:   String(colour||'').trim()  || was.colour  || (p.length>2 ? p.slice(2).join('-') : '') || '—',
+      size,
+      rate:     num(rate) || num(was.rate) || 0,
+      qty:      num(qty)
+    };
+  };
+
+  // a) flat, material code in an ItemDesc column
+  if(iMat>=0 && iSz>=0){
+    rows.slice(hi+1).forEach(r=>{
+      put(r[iMat], iSty>=0?r[iSty]:'', iCol>=0?r[iCol]:'', r[iSz], r[iQty],
+          iPro>=0?r[iPro]:'', iRng>=0?r[iRng]:'', iRate>=0?r[iRate]:0);
+    });
+    return Object.values(out);
+  }
+
+  // b) flat, style + colour instead of a material code (SPM)
+  if(iSty>=0 && iSz>=0){
+    rows.slice(hi+1).forEach(r=>{
+      const sty=String(r[iSty]||'').trim(); if(!sty) return;
+      const clr=String(iCol>=0?(r[iCol]||''):'').trim() || 'ASSTD';
+      put(sty+'-'+clr, sty, clr, r[iSz], r[iQty],
+          iPro>=0?r[iPro]:'', iRng>=0?r[iRng]:'', iRate>=0?r[iRate]:0);
+    });
+    return Object.values(out);
+  }
+
+  // c) a pivot: material code down the side, sizes across the top
+  const hdr = rows[hi].map(h=>String(h).trim());
+  const sizes = hdr.slice(1).map((h,i)=>({z:h, i:i+1})).filter(x=>x.z!=='');
+  if(!sizes.length) return [];
+  rows.slice(hi+1).forEach(r=>{
+    const mat=String(r[0]||'').trim();
+    if(!mat || /^(grand )?total/i.test(mat)) return;
+    sizes.forEach(s=> put(mat, '', '', s.z, r[s.i], '', '', 0));
+  });
+  return Object.values(out);
 }
 
 /* ---------------- demo seed ---------------- */
@@ -1989,6 +2109,10 @@ async function seedDemo(){
   if(sj){ DB.stock=unpack(sj).map(r=>{ const p=String(r.material).split('-');
       return {...r, packcode:p[1]||'', qty:num(r.qty), rate:num(r.rate), size:String(r.size)}; });
     DB.settings.stockAsOf = sj.asOf || dd(1); }
+  const yj=await loadJSON('styles.json');
+  if(yj){ DB.styles=unpack(yj).map(r=>({code:String(r.code).trim(), div:String(r.div||''), divs:String(r.divs||''),
+      avg:num(r.avg), max:num(r.max), qty:num(r.qty), rem:String(r.rem||'')}));
+    DB.settings.stylesAsOf = yj.asOf || ''; Stk._m=null; }
   const qj=await loadJSON('sales.json');
   if(qj) DB.sales=unpack(qj).map(r=>({...r, qty:num(r.qty), value:num(r.value)}));
 
@@ -2146,11 +2270,22 @@ function startApp(){
   await loadAll();
   if(!DB.stock.length && !DB.settings.seeded){
     try{ await seedDemo(); DB.settings.seeded=1; await save('settings'); }catch(e){} }
+  // an app updating from an older build has no style master yet — seed it from
+  // the bundled copy so every division is searchable before the first API pull
+  if(!(DB.styles||[]).length){
+    try{
+      const yj=await loadJSON('styles.json');
+      if(yj){ DB.styles=unpack(yj).map(r=>({code:String(r.code).trim(), div:String(r.div||''),
+          divs:String(r.divs||''), avg:num(r.avg), max:num(r.max), qty:num(r.qty), rem:String(r.rem||'')}));
+        Stk._m=null; await save('styles'); }
+    }catch(e){}
+  }
   $('#demoBox').innerHTML = DB.settings.sheetUrl
     ? 'Logins are read live from the office Google Sheet.'
     : 'Sign in with the party code and password given to you by the office.';
   if(DB.session && DB.session.code){ SESSION=DB.session; startApp(); }
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
+  pullStylesFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   checkForUpdate();
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkForUpdate(); });
   $('#lpass').addEventListener('keydown',e=>{ if(e.key==='Enter') Auth.login(); });
