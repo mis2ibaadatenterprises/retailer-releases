@@ -58,6 +58,7 @@ label.lbl{display:block;font-size:12px;font-weight:600;color:var(--mut);margin:0
 .num{font-variant-numeric:tabular-nums}
 .spread{display:flex;align-items:center;justify-content:space-between;gap:10px}
 hr.sep{border:none;border-top:1px solid var(--line);margin:12px 0}
+.paybar{position:sticky;bottom:12px;margin-top:12px;box-shadow:0 -2px 14px rgba(20,33,61,.12);z-index:30}
 
 /* ---------- login ---------- */
 #login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:22px;
@@ -799,11 +800,21 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
     <div class="sec-t">Bill-wise Detail</div>`:''}
     ${!rows.length ? '<div class="card empty"><span class="ic">&#128181;</span>No outstanding uploaded yet</div>'
       : !detailed ? ''
-      : '<div class="card tw"><table class="tb"><thead><tr><th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th></tr></thead><tbody>'+
-      rows.map(r=>{const d=r.days!=null?num(r.days):daysAgo(r.date);
-        return '<tr><td class="b">'+esc(r.bill||'—')+'</td><td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
+      : '<div class="card tw"><table class="tb"><thead><tr>'+
+        '<th style="width:34px"><input type="checkbox" id="osAll" onclick="Pay.all(this.checked)"></th>'+
+        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th></tr></thead><tbody>'+
+      rows.map((r,i)=>{const d=r.days!=null?num(r.days):daysAgo(r.date); const key=Pay.key(r,i);
+        return '<tr><td><input type="checkbox" class="osPick" data-k="'+esc(key)+'" data-amt="'+num(r.amount)+'" '+
+        (Pay.picked[key]?'checked':'')+' onclick="Pay.tick(this)"></td>'+
+        '<td class="b">'+esc(r.bill||'—')+'</td><td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
         '<td class="r b num">'+inr(r.amount)+'</td></tr>';}).join('')+
-      '</tbody></table></div>'}
+      '</tbody></table></div>'+
+      '<div class="card pad paybar" id="payBar">'+
+        '<div class="spread"><div><div class="xs muted">Selected</div>'+
+        '<div class="b num" id="paySum" style="font-size:19px">'+inr(Pay.total())+'</div>'+
+        '<div class="xs muted" id="payCnt">'+Pay.count()+' bill(s)</div></div>'+
+        '<div style="display:flex;gap:8px"><button class="btn out sm" onclick="Pay.all(false)">Clear</button>'+
+        '<button class="btn" onclick="Pay.now()">&#8377; Pay Now</button></div></div></div>'}
     <div class="xs muted" style="margin:12px 2px">Figures are uploaded by the office. For any mismatch, raise an issue.</div>
     <button class="btn out full sm" onclick="UI.go('issues')">&#128172; Raise an issue on outstanding</button>
     `;
@@ -1201,6 +1212,67 @@ PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
     `;
   }};
 
+/* ---------------- paying against outstanding bills ---------------- */
+const Pay = {
+  picked:{},
+  key(r,i){ return String(r.bill||'').trim() ? 'b:'+String(r.bill).trim() : 'i:'+i; },
+  tick(el){ const k=el.dataset.k;
+    if(el.checked) this.picked[k]=num(el.dataset.amt); else delete this.picked[k];
+    this.refresh(); },
+  all(on){
+    document.querySelectorAll('.osPick').forEach(el=>{ el.checked=!!on;
+      if(on) this.picked[el.dataset.k]=num(el.dataset.amt); else delete this.picked[el.dataset.k]; });
+    const a=document.getElementById('osAll'); if(a) a.checked=!!on;
+    this.refresh(); },
+  total(){ return Object.values(this.picked).reduce((a,b)=>a+num(b),0); },
+  count(){ return Object.keys(this.picked).length; },
+  refresh(){
+    const s=document.getElementById('paySum'), c=document.getElementById('payCnt');
+    if(s) s.textContent=inr(this.total());
+    if(c) c.textContent=this.count()+' bill(s)';
+  },
+  bank(){
+    const b=DB.settings.bank||{};
+    return { name: b.name || 'IBAADAT ENTERPRISES LLP',
+             acc:  b.acc  || '10097350094',
+             ifsc: b.ifsc || 'IDFB0040156',
+             bank: b.bank || 'IDFC FIRST Bank',
+             branch: b.branch || 'Powai Branch, Ground Floor, Shop No.11, Ventura Building, Mumbai 400076',
+             upi:  b.upi  || '' };
+  },
+  copy(v){ try{ navigator.clipboard.writeText(v); toast('Copied'); }catch(e){ toast('Could not copy'); } },
+  now(){
+    const n=this.count();
+    if(!n) return toast('Tick the bills you are paying');
+    const b=this.bank(), amt=this.total();
+    const line=(k,v,cp)=>'<div class="kv"><span class="k">'+esc(k)+'</span><span class="v b">'+esc(v)+
+      (cp?' <button class="btn xs out" style="margin-left:6px" onclick="Pay.copy(\''+esc(v).replace(/'/g,"")+'\')">Copy</button>':'')+'</span></div>';
+    UI.sheet('Pay '+inr(amt), `
+      <div class="card pad" style="margin-bottom:12px;background:var(--infobg);border-color:#cfd9fb">
+        <div class="xs muted">Paying against</div>
+        <div class="b">${n} bill(s) &middot; ${inr(amt)}</div>
+      </div>
+      <div class="lbl">Transfer to</div>
+      <div class="card pad" style="margin-bottom:12px">
+        ${line('Account name', b.name)}
+        ${line('Account no.', b.acc, 1)}
+        ${line('IFSC', b.ifsc, 1)}
+        ${line('Bank', b.bank)}
+        <div class="kv"><span class="k">Branch</span><span class="v" style="text-align:right;max-width:62%">${esc(b.branch)}</span></div>
+        ${b.upi?line('UPI', b.upi, 1):''}
+      </div>
+      <div class="xs muted" style="margin-bottom:12px">Pay by NEFT, RTGS, IMPS or cheque. After paying, tell the office the UTR or cheque number so it can be set off against these bills.</div>
+      <button class="btn full" onclick="Pay.tellOffice()">&#128172; Tell the office I have paid</button>`);
+  },
+  tellOffice(){
+    const amt=this.total(), bills=Object.keys(this.picked).map(k=>k.replace(/^b:/,'')).filter(x=>!/^i:/.test(x));
+    UI.close();
+    UI.go('issues',{cat:'Payment / Cheque', sub:'Payment of '+inr(amt),
+      about: bills.slice(0,6).join(', '),
+      msg:'Paid '+inr(amt)+' against '+(bills.length?bills.join(', '):this.count()+' bill(s)')+'.\nUTR / cheque no: '});
+  }
+};
+
 function styleSelect(cur){
   const byR={};
   Stk.styleList().forEach(st=>{ const r=st.range||'—'; (byR[r]=byR[r]||[]).push(st); });
@@ -1358,12 +1430,12 @@ PARTY_PAGES.issues = { title:'Issue Raise', sub:()=>'Goes to the office',
       <div class="row">
         <div class="field"><label class="lbl">Category</label>
           <select id="isCat" class="inp">${['Outstanding','Billing','Delivery','Quality','Payment / Cheque','GR / Transport','Order','Other']
-            .map(c=>'<option>'+c+'</option>').join('')}</select></div>
+            .map(c=>'<option'+(c===(UI.ctx.cat||'')?' selected':'')+'>'+c+'</option>').join('')}</select></div>
         <div class="field"><label class="lbl">Reference (optional)</label>
           <input id="isRef" class="inp" placeholder="Bill / Order no" value="${esc(UI.ctx.about||'')}"></div>
       </div>
-      <div class="field"><label class="lbl">Subject</label><input id="isSub" class="inp" placeholder="Short subject"></div>
-      <div class="field"><label class="lbl">Details</label><textarea id="isMsg" class="inp" placeholder="Explain the issue"></textarea></div>
+      <div class="field"><label class="lbl">Subject</label><input id="isSub" class="inp" placeholder="Short subject" value="${esc(UI.ctx.sub||'')}"></div>
+      <div class="field"><label class="lbl">Details</label><textarea id="isMsg" class="inp" placeholder="Explain the issue">${esc(UI.ctx.msg||'')}</textarea></div>
       <button class="btn full" onclick="Party.raise()">Submit to Office</button>
     </div>
     <div class="sec-t">My Issues</div>
@@ -1724,6 +1796,17 @@ aset:{ title:'Settings', sub:()=>'',
         <div class="b" style="margin-bottom:11px">General</div>
         <div class="field"><label class="lbl">Company Name</label><input id="stCo" class="inp" value="${esc(DB.settings.company||'')}"></div>
         <div class="field"><label class="lbl">Fallback Admin Password</label><input id="stPass" class="inp" value="${esc(DB.settings.adminPass||'')}"></div>
+        <hr class="sep">
+        <div class="b" style="margin-bottom:3px">Bank details shown to parties</div>
+        <div class="xs muted" style="margin-bottom:10px">These appear when a party taps Pay Now on their outstanding.</div>
+        <div class="field"><label class="lbl">Account name</label><input id="bkName" class="inp" value="${esc((DB.settings.bank||{}).name||'IBAADAT ENTERPRISES LLP')}"></div>
+        <div class="row">
+          <div class="field"><label class="lbl">Account no.</label><input id="bkAcc" class="inp" value="${esc((DB.settings.bank||{}).acc||'10097350094')}"></div>
+          <div class="field"><label class="lbl">IFSC</label><input id="bkIfsc" class="inp" value="${esc((DB.settings.bank||{}).ifsc||'IDFB0040156')}"></div>
+        </div>
+        <div class="field"><label class="lbl">Bank</label><input id="bkBank" class="inp" value="${esc((DB.settings.bank||{}).bank||'IDFC FIRST Bank')}"></div>
+        <div class="field"><label class="lbl">Branch</label><input id="bkBr" class="inp" value="${esc((DB.settings.bank||{}).branch||'Powai Branch, Ground Floor, Shop No.11, Ventura Building, Mumbai 400076')}"></div>
+        <div class="field"><label class="lbl">UPI id (optional)</label><input id="bkUpi" class="inp" value="${esc((DB.settings.bank||{}).upi||'')}"></div>
         <button class="btn full" onclick="Admin.saveSettings()">Save Settings</button>
         <hr class="sep">
         <div class="xs muted" style="margin-bottom:8px">Clearing removes every uploaded figure &mdash; outstanding, ledger, orders, issues, GR, cheques, catalogue. Logins and the daily stock are not affected.</div>
@@ -1901,6 +1984,9 @@ const Admin = {
   async saveSettings(){
     if($('#stCo')) DB.settings.company=$('#stCo').value.trim();
     if($('#stPass')) DB.settings.adminPass=$('#stPass').value.trim();
+    if($('#bkAcc')) DB.settings.bank={ name:$('#bkName').value.trim(), acc:$('#bkAcc').value.trim(),
+      ifsc:$('#bkIfsc').value.trim().toUpperCase(), bank:$('#bkBank').value.trim(),
+      branch:$('#bkBr').value.trim(), upi:$('#bkUpi').value.trim() };
     await save('settings'); toast('Settings saved');
   },
   async wipe(){
