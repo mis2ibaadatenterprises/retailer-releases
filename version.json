@@ -1,4 +1,4 @@
 {
- "version": "3.0.0",
- "notes": "Settle These Bills — bank details, attach the payment screenshot, and the bills move to Paid Bills. Cheque number and date are read from the picture."
+ "version": "3.0.1",
+ "notes": "Cash is not accepted — stated on the outstanding page and in the bank details."
 }

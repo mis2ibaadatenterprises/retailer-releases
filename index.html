@@ -826,7 +826,8 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
         <div class="t2">${esc(x.bills.slice(0,3).join(', '))}${x.bills.length>3?' +'+(x.bills.length-3)+' more':''}
           &middot; ${dmy(x.at)}${x.chqNo?' &middot; cheque '+esc(x.chqNo):''}</div></div>
       <div>${stPill(x.status)}</div></div>`).join('')+'</div>' : ''}
-    <div class="xs muted" style="margin:12px 2px">Figures are uploaded by the office. For any mismatch, raise an issue.</div>
+    <div class="xs muted" style="margin:12px 2px">Figures are uploaded by the office. For any mismatch, raise an issue.
+      <b style="color:var(--dang)">Cash is not accepted</b> — settle by NEFT, RTGS, IMPS, UPI or cheque.</div>
     <button class="btn out full sm" onclick="UI.go('issues')">&#128172; Raise an issue on outstanding</button>
     `;
   }},
@@ -1281,7 +1282,11 @@ const Pay = {
         <div class="kv"><span class="k">Branch</span><span class="v" style="text-align:right;max-width:62%">${esc(b.branch)}</span></div>
         ${b.upi?line('UPI', b.upi, 1):''}
       </div>
-      <button class="btn out full xs" style="margin-bottom:12px" onclick="Pay.copyAll()">Copy all details</button>
+      <button class="btn out full xs" style="margin-bottom:10px" onclick="Pay.copyAll()">Copy all details</button>
+      <div class="card pad" style="margin-bottom:12px;background:var(--dangbg);border-color:#f3cdc9">
+        <div class="sm b" style="color:var(--dang)">Cash is not accepted</div>
+        <div class="xs muted">Pay by NEFT, RTGS, IMPS, UPI or cheque only. A cash payment cannot be set off against these bills.</div>
+      </div>
 
       <div class="card pad" style="margin-bottom:12px;background:var(--warnbg);border-color:#f0ddb8">
         <div class="sm b">If payment is done, please attach a screenshot</div>
