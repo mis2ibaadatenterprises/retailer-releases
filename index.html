@@ -448,7 +448,7 @@ const P = {
   settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
-  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap', psales:'app/psales', settles:'app/settles',
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap', psales:'app/psales', settles:'app/settles', signReq:'app/signreq',
   session:'app/session'
 };
 const DB = {};           // in-memory working copy
@@ -465,6 +465,7 @@ async function loadAll(){
   DB.divmap     = await Store.get(P.divmap, {});   // which divisions each party buys
   DB.psales     = await Store.get(P.psales, {});   // each party's own top styles, by net qty
   DB.settles    = await Store.get(P.settles, []);  // bills a party has sent for settlement
+  DB.signReq    = await Store.get(P.signReq, []);  // signed-copy requests, bill by bill
   DB.sales      = await Store.get(P.sales, []);
   DB.catalogues = await Store.get(P.catalogues, []);
   DB.orders     = await Store.get(P.orders, []);
@@ -806,12 +807,13 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
       : !detailed ? ''
       : '<div class="card tw"><table class="tb"><thead><tr>'+
         '<th style="width:34px"><input type="checkbox" id="osAll" onclick="Pay.all(this.checked)"></th>'+
-        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th></tr></thead><tbody>'+
+        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th><th>Sign copy</th></tr></thead><tbody>'+
       rows.map((r,i)=>{const d=r.days!=null?num(r.days):daysAgo(r.date); const key=Pay.key(r,i);
         return '<tr><td><input type="checkbox" class="osPick" data-k="'+esc(key)+'" data-amt="'+num(r.amount)+'" '+
         (Pay.picked[key]?'checked':'')+' onclick="Pay.tick(this)"></td>'+
         '<td class="b">'+esc(r.bill||'—')+'</td><td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
-        '<td class="r b num">'+inr(r.amount)+'</td></tr>';}).join('')+
+        '<td class="r b num">'+inr(r.amount)+'</td>'+
+        '<td style="white-space:nowrap">'+Sign.cell(r)+'</td></tr>';}).join('')+
       '</tbody></table></div>'+
       '<div class="card pad paybar" id="payBar">'+
         '<div class="spread"><div><div class="xs muted">Selected</div>'+
@@ -1223,6 +1225,41 @@ PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
           '</div>'; }).join(''); })()}
     `;
   }};
+
+/* ---------------- signed copy of a bill ---------------- */
+const Sign = {
+  of(bill){ const b=String(bill||'').trim().toUpperCase();
+    return (DB.signReq||[]).find(r=>pmine(r.party) && String(r.bill||'').trim().toUpperCase()===b); },
+  cell(r){
+    const bill=String(r.bill||'').trim();
+    if(!bill) return '<span class="xs muted">—</span>';
+    const q=this.of(bill);
+    if(!q) return '<button class="btn xs out" onclick="Sign.ask(\''+esc(bill).replace(/'/g,"")+'\')">Request</button>';
+    if(q.status==='Sent') return '<button class="btn xs ok" onclick="Sign.view(\''+q.id+'\')">View</button>';
+    return '<span class="pill p-warn">Requested</span>';
+  },
+  async ask(bill){
+    if(this.of(bill)) return toast('Already requested');
+    const row=My.os().find(x=>String(x.bill||'').trim().toUpperCase()===String(bill).trim().toUpperCase())||{};
+    const q={ id:uid('sc'), party:SESSION.code, partyName:SESSION.name, bill:bill,
+      billDate:row.date||'', amount:num(row.amount)||0, at:Date.now(), status:'Requested', img:'' };
+    DB.signReq.push(q); await save('signReq'); UI.render();
+    try{
+      const j=await apiPost({api:'signreq', req:q});
+      toast(j&&j.ok ? 'Sign copy requested for '+bill : 'Saved, but the office could not be reached');
+    }catch(e){ toast('Saved, but the office could not be reached'); }
+  },
+  view(id){
+    const q=(DB.signReq||[]).find(x=>x.id===id); if(!q) return;
+    UI.sheet('Sign copy · '+q.bill, `
+      <div class="kv"><span class="k">Bill</span><span class="v b">${esc(q.bill)}</span></div>
+      ${q.billDate?'<div class="kv"><span class="k">Bill date</span><span class="v">'+dmy(q.billDate)+'</span></div>':''}
+      <div class="kv"><span class="k">Requested</span><span class="v">${dmy(q.at)}</span></div>
+      ${q.sentAt?'<div class="kv"><span class="k">Sent</span><span class="v">'+dmy(q.sentAt)+'</span></div>':''}
+      ${q.img?'<img src="'+q.img+'" style="width:100%;border-radius:10px;margin-top:10px">'
+             :'<div class="card pad xs muted" style="margin-top:10px">The office has marked this sent but did not attach an image. Ask them for the copy.</div>'}`);
+  }
+};
 
 /* ---------------- paying against outstanding bills ---------------- */
 const Pay = {
@@ -1707,6 +1744,7 @@ const ADMIN_TABS=[
   ['aissues','Issues',()=>DB.issues.filter(i=>i.status!=='Resolved').length],
   ['aledger','Ledger Req',()=>DB.ledgerReq.filter(r=>r.status==='Requested').length],
   ['apay','Payments',()=>(DB.settles||[]).filter(r=>r.status==='Submitted').length],
+  ['asign','Sign Copies',()=>(DB.signReq||[]).filter(r=>r.status==='Requested').length],
   ['aupload','Data Uploads',null],
   ['acat','Catalogue',null],
   ['aparties','Parties',null],
@@ -1808,6 +1846,32 @@ aledger:{ title:'Ledger Requests', sub:()=>'Upload a statement party by party',
       pend.map(row).join('')+'</tbody></table></div>' : ''}
     <div class="sec-t">All requests</div>
     <div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Period</th><th>Requested</th><th class="r">Entries</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map(row).join('')}</tbody></table></div>`;
+  }},
+
+asign:{ title:'Sign Copy Requests', sub:()=>'Signed bills parties have asked for',
+  view(){
+    const list=(DB.signReq||[]).slice().sort((a,b)=>b.at-a.at);
+    if(!list.length) return '<div class="card empty"><span class="ic">&#128196;</span>No sign copy requests</div>';
+    const wait=list.filter(x=>x.status==='Requested');
+    const row = x => '<tr><td class="b">'+esc(x.partyName)+'<div class="xs muted">'+esc(x.party)+'</div></td>'+
+      '<td class="b">'+esc(x.bill)+(x.billDate?'<div class="xs muted">'+dmy(x.billDate)+'</div>':'')+'</td>'+
+      '<td class="r num">'+(x.amount?inr(x.amount):'—')+'</td>'+
+      '<td>'+dmy(x.at)+'</td><td>'+stPill(x.status)+'</td>'+
+      '<td class="r" style="white-space:nowrap">'+
+        '<button class="btn xs" onclick="document.getElementById(\'sc_'+x.id+'\').click()">&#8679; Attach copy</button> '+
+        (x.status==='Requested'
+          ? '<button class="btn xs out" onclick="Admin.signSent(\''+x.id+'\')">Mark sent</button>'
+          : '<button class="btn xs out" onclick="Admin.signUndo(\''+x.id+'\')">Undo</button>')+
+        (x.img?' <button class="btn xs ok" onclick="Sign.view(\''+x.id+'\')">View</button>':'')+
+        '<input type="file" id="sc_'+x.id+'" class="hide" accept="image/*" onchange="Admin.signUpload(\''+x.id+'\',this)">'+
+      '</td></tr>';
+    return `
+    <div class="card pad" style="margin-bottom:14px;background:#f6f8ff;border-color:#d7e0fb">
+      <div class="b">${wait.length} request(s) waiting</div>
+      <div class="sm muted">Attach the signed copy against the bill — only that party sees it. Attaching marks it sent.</div>
+    </div>
+    <div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Bill</th><th class="r">Amount</th><th>Requested</th><th>Status</th><th></th></tr></thead><tbody>
       ${list.map(row).join('')}</tbody></table></div>`;
   }},
 
@@ -2011,6 +2075,22 @@ const Admin = {
       changes:{ reply:i.reply, status:i.status }});
     toast(j && j.ok ? 'Reply sent to the party' : 'Saved here, but the office sheet was not updated');
   },
+  async signUpload(id, inp){
+    const f=inp.files&&inp.files[0]; if(!f) return; inp.value='';
+    const q=(DB.signReq||[]).find(r=>r.id===id); if(!q) return;
+    q.img=await shrink(f,1100); q.status='Sent'; q.sentAt=Date.now();
+    await save('signReq'); UI.render();
+    const big=q.img.length>45000;
+    if(big){ const small=await shrink(f,520); const copy={...q, img:small.length<45000?small:''};
+      const i=DB.signReq.findIndex(r=>r.id===id); const keep=DB.signReq[i]; DB.signReq[i]=copy;
+      await syncUp('signReq'); DB.signReq[i]=keep; await save('signReq'); }
+    else await syncUp('signReq');
+    toast('Sign copy attached for '+q.bill); },
+  async signSent(id){ const q=(DB.signReq||[]).find(r=>r.id===id); if(!q) return;
+    q.status='Sent'; q.sentAt=Date.now(); await save('signReq'); UI.render();
+    await syncUp('signReq'); toast('Marked sent'); },
+  async signUndo(id){ const q=(DB.signReq||[]).find(r=>r.id===id); if(!q) return;
+    q.status='Requested'; await save('signReq'); UI.render(); await syncUp('signReq'); },
   async confirmPay(id){ const x=(DB.settles||[]).find(r=>r.id===id); if(!x) return;
     x.status='Confirmed'; x.checkedAt=Date.now(); await save('settles');
     UI.render(); await syncUp('settles'); toast('Confirmed — the bills stay settled'); },
@@ -2735,7 +2815,8 @@ async function syncDown(show){
     if(Array.isArray(j.catalogues) && j.catalogues.length) DB.catalogues=j.catalogues;
     if(Array.isArray(j.ledgerreq)) DB.ledgerReq=j.ledgerreq;
     if(Array.isArray(j.settles)) DB.settles=j.settles;
-    for(const k of ['outstanding','ledger','gr','cheques','sales','orders','issues','ledgerReq','catalogues','settles']) await save(k);
+    if(Array.isArray(j.signreq)) DB.signReq=j.signreq;
+    for(const k of ['outstanding','ledger','gr','cheques','sales','orders','issues','ledgerReq','catalogues','settles','signReq']) await save(k);
     if(show){ UI.render(); toast('Up to date'); }
     return true;
   }catch(e){ if(show) toast('Could not reach the office'); return false; }
@@ -2744,7 +2825,7 @@ async function syncDown(show){
 async function syncUp(kind){
   if(!SESSION || SESSION.role!=='admin') return false;
   try{
-    const key = kind==='ledgerReq' ? 'ledgerreq' : kind;
+    const key = kind==='ledgerReq' ? 'ledgerreq' : (kind==='signReq' ? 'signreq' : kind);
     const j = await apiPost({api:'push', pass:SESSION.pass||'', kind:key, rows:DB[kind]||[]});
     if(!j || !j.ok){ toast(j&&j.error? j.error : 'Could not save to the office sheet'); return false; }
     return j;
