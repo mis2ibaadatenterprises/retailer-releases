@@ -1014,6 +1014,25 @@ const Stk = {
     this._allow = (rec && rec.div && rec.div.length) ? rec.div.slice() : null;
     return this._allow;
   },
+  /* the divisions to show: the party's own, or all of them for the office */
+  myDivs(){
+    const a=this.allowed();
+    if(a) return a.slice().sort();
+    const seen={}; Object.keys(this.master()).forEach(c=>{ this.divsOf(c).forEach(d=>seen[d]=1); });
+    return Object.keys(seen).sort();
+  },
+  /* OUR top styles in a division: the whole firm's year sale, highest net qty first */
+  ourTop(division, n){
+    const mstr=this.master(), out=[];
+    Object.keys(mstr).forEach(c=>{
+      if(/^PCB/i.test(c)) return;
+      if(this.divsOf(c).indexOf(division)<0) return;
+      const m=mstr[c], q=num(m.nq);
+      if(q<=0) return;
+      out.push({code:c, name:c, range:division, rate:0, qty:num(m.qty), nq:q});
+    });
+    return out.sort((a,b)=>b.nq-a.nq).slice(0, n||20);
+  },
   visible(style){
     const a=this.allowed(); if(!a) return true;
     const d=this.divsOf(style);
@@ -1164,12 +1183,20 @@ PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
     ${top.length? '<div class="chipwrap">'+topChips+'</div>'
       : '<div class="xs muted">No purchase history uploaded yet</div>'}
 
+    ${Stk.myDivs().map(dv=>{
+      const list=Stk.ourTop(dv,20);
+      if(!list.length) return '';
+      return '<div class="rangehd">Our Top 20 Styles &middot; '+esc(dv)+'</div>'+
+             '<div class="xs muted" style="margin:-4px 2px 8px">Best selling across all our parties this year</div>'+
+             '<div class="chipwrap">'+list.map(st=>chip(st)).join('')+'</div>';
+    }).join('')}
+
     ${(()=>{ const byR={}; all.forEach(st=>{ const r=st.range||'—'; (byR[r]=byR[r]||[]).push(st); });
       return Object.keys(byR).sort().map(r=>{
         const list=byR[r].sort((a,b)=>String(a.code).localeCompare(String(b.code)));
         const open=(UI.ctx.exp||{})[r], show=open?list:list.slice(0,10), more=list.length-show.length;
         const extra=(lbl)=>'<button class="codechip" style="background:#eef1f8;border-color:#d4dbe8;color:var(--mut)" onclick="Party.expandRange(\''+esc(r)+'\')">'+lbl+'</button>';
-        return '<div class="rangehd">'+esc(r)+'</div><div class="chipwrap">'+show.map(st=>chip(st)).join('')+
+        return '<div class="rangehd">All '+esc(r)+' Styles</div><div class="chipwrap">'+show.map(st=>chip(st)).join('')+
           '</div>'; }).join(''); })()}
     `;
   }};
@@ -2283,7 +2310,7 @@ async function pullStylesFromBoard(manual){
     const cols = j.cols || ['code','div','divs','avg','max','qty','rem'];
     const rows = j.rows.map(a=>{ const o={}; cols.forEach((c,i)=>o[c]=a[i]); 
       return {code:String(o.code||'').trim(), div:String(o.div||'').trim(), divs:String(o.divs||'').trim(),
-              avg:num(o.avg), max:num(o.max), qty:num(o.qty), rem:String(o.rem||'').trim()}; })
+              avg:num(o.avg), max:num(o.max), qty:num(o.qty), rem:String(o.rem||'').trim(), nq:num(o.nq)}; })
       .filter(x=>x.code);
     if(!rows.length) throw new Error('style sheet is empty');
     DB.styles = rows; Stk._m=null; Stk._ds=null;
@@ -2392,7 +2419,7 @@ async function seedDemo(){
     DB.settings.stockAsOf = sj.asOf || dd(1); }
   const yj=await loadJSON('styles.json');
   if(yj){ DB.styles=unpack(yj).map(r=>({code:String(r.code).trim(), div:String(r.div||''), divs:String(r.divs||''),
-      avg:num(r.avg), max:num(r.max), qty:num(r.qty), rem:String(r.rem||'')}));
+      avg:num(r.avg), max:num(r.max), qty:num(r.qty), rem:String(r.rem||''), nq:num(r.nq)}));
     DB.settings.stylesAsOf = yj.asOf || ''; Stk._m=null; }
   const qj=await loadJSON('sales.json');
   if(qj) DB.sales=unpack(qj).map(r=>({...r, qty:num(r.qty), value:num(r.value)}));
@@ -2557,7 +2584,7 @@ function startApp(){
     try{
       const yj=await loadJSON('styles.json');
       if(yj){ DB.styles=unpack(yj).map(r=>({code:String(r.code).trim(), div:String(r.div||''),
-          divs:String(r.divs||''), avg:num(r.avg), max:num(r.max), qty:num(r.qty), rem:String(r.rem||'')}));
+          divs:String(r.divs||''), avg:num(r.avg), max:num(r.max), qty:num(r.qty), rem:String(r.rem||''), nq:num(r.nq)}));
         Stk._m=null; await save('styles'); }
     }catch(e){}
   }
