@@ -448,7 +448,7 @@ const P = {
   settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
-  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap', psales:'app/psales',
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap', psales:'app/psales', settles:'app/settles',
   session:'app/session'
 };
 const DB = {};           // in-memory working copy
@@ -464,6 +464,7 @@ async function loadAll(){
   DB.catimg     = await Store.get(P.catimg, {});   // style photos cropped from the catalogue PDF
   DB.divmap     = await Store.get(P.divmap, {});   // which divisions each party buys
   DB.psales     = await Store.get(P.psales, {});   // each party's own top styles, by net qty
+  DB.settles    = await Store.get(P.settles, []);  // bills a party has sent for settlement
   DB.sales      = await Store.get(P.sales, []);
   DB.catalogues = await Store.get(P.catalogues, []);
   DB.orders     = await Store.get(P.orders, []);
@@ -779,7 +780,10 @@ home:{ title:'Home', sub:()=>SESSION.name,
 /* ---------- OUTSTANDING ---------- */
 outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
   view(){
-    const rows=My.os().slice().sort((a,b)=>(num(b.days)||daysAgo(b.date))-(num(a.days)||daysAgo(a.date)));
+    const gone=Pay.settledKeys();
+    const rows=My.os().filter((r,i)=>!gone[Pay.key(r,i)])
+      .slice().sort((a,b)=>(num(b.days)||daysAgo(b.date))-(num(a.days)||daysAgo(a.date)));
+    const mySet=(DB.settles||[]).filter(x=>pmine(x.party)).sort((a,b)=>b.at-a.at);
     const tot=rows.reduce((a,b)=>a+num(b.amount),0);
     const detailed=rows.some(r=>String(r.bill||'').trim());
     const bucket=(lo,hi)=>rows.filter(r=>{const d=r.days!=null?num(r.days):daysAgo(r.date); return d>=lo&&(hi==null||d<=hi);})
@@ -814,7 +818,14 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
         '<div class="b num" id="paySum" style="font-size:19px">'+inr(Pay.total())+'</div>'+
         '<div class="xs muted" id="payCnt">'+Pay.count()+' bill(s)</div></div>'+
         '<div style="display:flex;gap:8px"><button class="btn out sm" onclick="Pay.all(false)">Clear</button>'+
-        '<button class="btn" onclick="Pay.now()">&#8377; Pay Now</button></div></div></div>'}
+        '<button class="btn" onclick="Pay.now()">Settle These Bills</button></div></div></div>'}
+
+    ${mySet.length? '<div class="sec-t">Paid Bills</div><div class="list">'+mySet.map(x=>`
+      <div class="item clickable" onclick="Pay.view('${x.id}')"><div class="gr">
+        <div class="t1">${inr(x.amount)} &middot; ${x.bills.length} bill(s)</div>
+        <div class="t2">${esc(x.bills.slice(0,3).join(', '))}${x.bills.length>3?' +'+(x.bills.length-3)+' more':''}
+          &middot; ${dmy(x.at)}${x.chqNo?' &middot; cheque '+esc(x.chqNo):''}</div></div>
+      <div>${stPill(x.status)}</div></div>`).join('')+'</div>' : ''}
     <div class="xs muted" style="margin:12px 2px">Figures are uploaded by the office. For any mismatch, raise an issue.</div>
     <button class="btn out full sm" onclick="UI.go('issues')">&#128172; Raise an issue on outstanding</button>
     `;
@@ -1241,19 +1252,28 @@ const Pay = {
              upi:  b.upi  || '' };
   },
   copy(v){ try{ navigator.clipboard.writeText(v); toast('Copied'); }catch(e){ toast('Could not copy'); } },
+  settledKeys(){
+    const out={};
+    (DB.settles||[]).forEach(x=>{ if(!pmine(x.party)) return;
+      if(x.status==='Rejected') return;
+      (x.keys||[]).forEach(k=>out[k]=1); });
+    return out;
+  },
+  shot:null, ocr:null,
   now(){
     const n=this.count();
     if(!n) return toast('Tick the bills you are paying');
     const b=this.bank(), amt=this.total();
+    this.shot=null; this.ocr=null;
     const line=(k,v,cp)=>'<div class="kv"><span class="k">'+esc(k)+'</span><span class="v b">'+esc(v)+
       (cp?' <button class="btn xs out" style="margin-left:6px" onclick="Pay.copy(\''+esc(v).replace(/'/g,"")+'\')">Copy</button>':'')+'</span></div>';
-    UI.sheet('Pay '+inr(amt), `
+    UI.sheet('Settle '+inr(amt), `
       <div class="card pad" style="margin-bottom:12px;background:var(--infobg);border-color:#cfd9fb">
-        <div class="xs muted">Paying against</div>
+        <div class="xs muted">Settling</div>
         <div class="b">${n} bill(s) &middot; ${inr(amt)}</div>
       </div>
-      <div class="lbl">Transfer to</div>
-      <div class="card pad" style="margin-bottom:12px">
+      <div class="lbl">Ibaadat Bank Details</div>
+      <div class="card pad" style="margin-bottom:6px">
         ${line('Account name', b.name)}
         ${line('Account no.', b.acc, 1)}
         ${line('IFSC', b.ifsc, 1)}
@@ -1261,15 +1281,104 @@ const Pay = {
         <div class="kv"><span class="k">Branch</span><span class="v" style="text-align:right;max-width:62%">${esc(b.branch)}</span></div>
         ${b.upi?line('UPI', b.upi, 1):''}
       </div>
-      <div class="xs muted" style="margin-bottom:12px">Pay by NEFT, RTGS, IMPS or cheque. After paying, tell the office the UTR or cheque number so it can be set off against these bills.</div>
-      <button class="btn full" onclick="Pay.tellOffice()">&#128172; Tell the office I have paid</button>`);
+      <button class="btn out full xs" style="margin-bottom:12px" onclick="Pay.copyAll()">Copy all details</button>
+
+      <div class="card pad" style="margin-bottom:12px;background:var(--warnbg);border-color:#f0ddb8">
+        <div class="sm b">If payment is done, please attach a screenshot</div>
+        <div class="xs muted">A payment screenshot, UTR receipt, or a photo of the cheque. If it is a cheque, the number and date are read from the picture.</div>
+      </div>
+      <input type="file" id="payShot" class="hide" accept="image/*" onchange="Pay.attach(this)">
+      <div id="shotBox"><button class="btn out full" onclick="document.getElementById('payShot').click()">&#128206; Attach screenshot</button></div>
+
+      <div class="row" style="margin-top:12px">
+        <div class="field"><label class="lbl">Cheque / UTR no.</label><input id="chqNo" class="inp" placeholder="optional"></div>
+        <div class="field"><label class="lbl">Date</label><input id="chqDt" type="date" class="inp" value="${todayISO()}"></div>
+      </div>
+      <div class="field"><label class="lbl">Note (optional)</label><input id="payNote" class="inp" placeholder="Anything the office should know"></div>
+      <button class="btn full" onclick="Pay.submit()">Submit</button>
+      <div class="xs muted" style="margin-top:9px;text-align:center">These bills move to Paid Bills and leave your outstanding until the office checks them.</div>`);
   },
-  tellOffice(){
-    const amt=this.total(), bills=Object.keys(this.picked).map(k=>k.replace(/^b:/,'')).filter(x=>!/^i:/.test(x));
-    UI.close();
-    UI.go('issues',{cat:'Payment / Cheque', sub:'Payment of '+inr(amt),
-      about: bills.slice(0,6).join(', '),
-      msg:'Paid '+inr(amt)+' against '+(bills.length?bills.join(', '):this.count()+' bill(s)')+'.\nUTR / cheque no: '});
+  copyAll(){
+    const b=this.bank();
+    this.copy(b.name+'\nA/c '+b.acc+'\nIFSC '+b.ifsc+'\n'+b.bank+'\n'+b.branch+(b.upi?'\nUPI '+b.upi:''));
+  },
+  async attach(inp){
+    const f=inp.files&&inp.files[0]; if(!f) return;
+    const box=document.getElementById('shotBox');
+    if(box) box.innerHTML='<div class="card pad xs muted">Reading the image…</div>';
+    try{
+      this.shot=await shrink(f,900);
+      const small=await shrink(f,480);
+      this.shotSmall=small;
+      if(box) box.innerHTML='<div class="card pad"><img src="'+this.shot+'" style="width:100%;border-radius:8px;display:block">'+
+        '<button class="btn out full xs" style="margin-top:8px" onclick="Pay.shot=null;UI.close();Pay.now()">Remove</button></div>';
+      const got=await this.readCheque(this.shot);
+      if(got.no){ const el=document.getElementById('chqNo'); if(el && !el.value) el.value=got.no; }
+      if(got.date){ const el=document.getElementById('chqDt'); if(el) el.value=got.date; }
+      if(got.no||got.date) toast('Read from the image — please check it');
+    }catch(e){ if(box) box.innerHTML='<div class="card pad xs muted">Could not read that image</div>'; }
+  },
+  /* cheque number and date, read off the picture. Best effort — the fields stay editable. */
+  async readCheque(dataUrl){
+    try{
+      if(!window.Tesseract){
+        await new Promise((ok,bad)=>{ const s=document.createElement('script');
+          s.src='https://cdnjs.cloudflare.com/ajax/libs/tesseract.js/5.1.0/tesseract.min.js';
+          s.onload=ok; s.onerror=bad; document.head.appendChild(s); });
+      }
+      const r=await Tesseract.recognize(dataUrl,'eng');
+      const t=String((r&&r.data&&r.data.text)||'').replace(/[|]/g,'');
+      let no='';
+      const micr=t.match(/\b(\d{6})\b[^\n]{0,40}\b\d{9}\b/);      // cheque no then the MICR code
+      if(micr) no=micr[1];
+      if(!no){ const m=t.match(/che?que\s*(?:no\.?|number)?\s*[:\-]?\s*(\d{5,8})/i); if(m) no=m[1]; }
+      if(!no){ const m=t.match(/\b(?:utr|rrn|ref(?:erence)?)\s*(?:no\.?)?\s*[:\-]?\s*([A-Z0-9]{10,22})\b/i); if(m) no=m[1]; }
+      if(!no){ const m=t.match(/\b(\d{6})\b/); if(m) no=m[1]; }
+      if(!no){ const m=t.match(/\b(\d{8,12})\b/); if(m) no=m[1]; }   // a UTR on a transfer receipt
+      let date='';
+      let d=t.match(/\b(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})\b/);
+      if(d){ let y=d[3]; if(y.length===2) y='20'+y;
+        date=y+'-'+String(d[2]).padStart(2,'0')+'-'+String(d[1]).padStart(2,'0'); }
+      if(!date){ const b=t.match(/\b(\d{2})(\d{2})(\d{4})\b/);        // the DDMMYYYY boxes
+        if(b) date=b[3]+'-'+b[2]+'-'+b[1]; }
+      if(!date){ const sp=t.match(/\b(\d{1,2})\s+(\d{1,2})\s+(20\d{2})\b/);   // boxes read with gaps
+        if(sp) date=sp[3]+'-'+String(sp[2]).padStart(2,'0')+'-'+String(sp[1]).padStart(2,'0'); }
+      if(date && isNaN(new Date(date))) date='';
+      return {no, date};
+    }catch(e){ return {no:'',date:''}; }
+  },
+  async submit(){
+    const amt=this.total(), n=this.count();
+    if(!n) return toast('Nothing selected');
+    const keys=Object.keys(this.picked);
+    const bills=keys.filter(k=>/^b:/.test(k)).map(k=>k.slice(2));
+    const rec={ id:uid('pay'), party:SESSION.code, partyName:SESSION.name, at:Date.now(),
+      amount:amt, bills:bills.length?bills:['(unnumbered)'], keys:keys,
+      chqNo:(($('#chqNo')&&$('#chqNo').value)||'').trim(),
+      chqDate:(($('#chqDt')&&$('#chqDt').value)||'').trim(),
+      note:(($('#payNote')&&$('#payNote').value)||'').trim(),
+      shot:this.shot||'', status:'Submitted' };
+    DB.settles.push(rec); await save('settles');
+    this.picked={}; this.shot=null;
+    UI.close(); UI.render();
+    try{
+      const light={...rec}; const small=this.shotSmall||'';
+      light.shot = small.length<45000 ? small : '';     // a sheet cell will not hold more
+      const j=await apiPost({api:'settle', settle:light});
+      toast(j&&j.ok ? 'Sent to the office — these bills are now in Paid Bills'
+                    : 'Saved here, but the office could not be reached');
+    }catch(e){ toast('Saved here, but the office could not be reached'); }
+  },
+  view(id){
+    const x=(DB.settles||[]).find(r=>r.id===id); if(!x) return;
+    UI.sheet(inr(x.amount)+' · '+x.status, `
+      <div class="kv"><span class="k">Bills</span><span class="v b" style="text-align:right;max-width:65%">${esc(x.bills.join(', '))}</span></div>
+      <div class="kv"><span class="k">Sent on</span><span class="v">${dmy(x.at)}</span></div>
+      ${x.chqNo?'<div class="kv"><span class="k">Cheque / UTR</span><span class="v b">'+esc(x.chqNo)+'</span></div>':''}
+      ${x.chqDate?'<div class="kv"><span class="k">Dated</span><span class="v">'+dmy(x.chqDate)+'</span></div>':''}
+      ${x.note?'<div class="kv"><span class="k">Note</span><span class="v">'+esc(x.note)+'</span></div>':''}
+      ${x.shot?'<img src="'+x.shot+'" style="width:100%;border-radius:10px;margin-top:10px">':'<div class="xs muted" style="margin-top:10px">No screenshot attached</div>'}
+      ${x.status==='Rejected'?'<div class="card pad sm" style="margin-top:10px;background:var(--dangbg);border-color:#f3cdc9">The office could not match this payment, so the bills are back in your outstanding.'+(x.reply?'<br>'+esc(x.reply):'')+'</div>':''}`);
   }
 };
 
@@ -1592,6 +1701,7 @@ const ADMIN_TABS=[
   ['aorders','Orders',()=>DB.orders.filter(o=>o.status==='Placed').length],
   ['aissues','Issues',()=>DB.issues.filter(i=>i.status!=='Resolved').length],
   ['aledger','Ledger Req',()=>DB.ledgerReq.filter(r=>r.status==='Requested').length],
+  ['apay','Payments',()=>(DB.settles||[]).filter(r=>r.status==='Submitted').length],
   ['aupload','Data Uploads',null],
   ['acat','Catalogue',null],
   ['aparties','Parties',null],
@@ -1693,6 +1803,33 @@ aledger:{ title:'Ledger Requests', sub:()=>'Upload a statement party by party',
       pend.map(row).join('')+'</tbody></table></div>' : ''}
     <div class="sec-t">All requests</div>
     <div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Period</th><th>Requested</th><th class="r">Entries</th><th>Status</th><th></th></tr></thead><tbody>
+      ${list.map(row).join('')}</tbody></table></div>`;
+  }},
+
+apay:{ title:'Payments', sub:()=>'Bills parties have settled',
+  view(){
+    const list=(DB.settles||[]).slice().sort((a,b)=>b.at-a.at);
+    if(!list.length) return '<div class="card empty"><span class="ic">&#128181;</span>No payments submitted yet</div>';
+    const wait=list.filter(x=>x.status==='Submitted');
+    const row = x => '<tr><td class="b">'+esc(x.partyName)+'<div class="xs muted">'+esc(x.party)+'</div></td>'+
+      '<td>'+esc(x.bills.slice(0,4).join(', '))+(x.bills.length>4?' +'+(x.bills.length-4):'')+'</td>'+
+      '<td>'+dmy(x.at)+'</td>'+
+      '<td>'+(x.chqNo?esc(x.chqNo):'—')+(x.chqDate?'<div class="xs muted">'+dmy(x.chqDate)+'</div>':'')+'</td>'+
+      '<td class="r b num">'+inr(x.amount)+'</td>'+
+      '<td>'+stPill(x.status)+'</td>'+
+      '<td class="r" style="white-space:nowrap">'+
+        (x.shot?'<button class="btn xs out" onclick="Pay.view(\''+x.id+'\')">View</button> ':'')+
+        (x.status==='Submitted'
+          ? '<button class="btn xs ok" onclick="Admin.confirmPay(\''+x.id+'\')">Confirm</button> '+
+            '<button class="btn xs dang" onclick="Admin.rejectPay(\''+x.id+'\')">Reject</button>'
+          : '<button class="btn xs out" onclick="Admin.reopenPay(\''+x.id+'\')">Undo</button>')+
+      '</td></tr>';
+    return `
+    <div class="card pad" style="margin-bottom:14px;background:#f6f8ff;border-color:#d7e0fb">
+      <div class="b">${wait.length} payment(s) to check</div>
+      <div class="sm muted">Confirm once the money is in. Reject puts those bills back into the party's outstanding.</div>
+    </div>
+    <div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Bills</th><th>Sent</th><th>Cheque / UTR</th><th class="r">Amount</th><th>Status</th><th></th></tr></thead><tbody>
       ${list.map(row).join('')}</tbody></table></div>`;
   }},
 
@@ -1869,6 +2006,14 @@ const Admin = {
       changes:{ reply:i.reply, status:i.status }});
     toast(j && j.ok ? 'Reply sent to the party' : 'Saved here, but the office sheet was not updated');
   },
+  async confirmPay(id){ const x=(DB.settles||[]).find(r=>r.id===id); if(!x) return;
+    x.status='Confirmed'; x.checkedAt=Date.now(); await save('settles');
+    UI.render(); await syncUp('settles'); toast('Confirmed — the bills stay settled'); },
+  async rejectPay(id){ const x=(DB.settles||[]).find(r=>r.id===id); if(!x) return;
+    x.status='Rejected'; x.checkedAt=Date.now(); await save('settles');
+    UI.render(); await syncUp('settles'); toast('Rejected — those bills are back in their outstanding'); },
+  async reopenPay(id){ const x=(DB.settles||[]).find(r=>r.id===id); if(!x) return;
+    x.status='Submitted'; await save('settles'); UI.render(); await syncUp('settles'); },
   async releaseLedger(id){ const r=DB.ledgerReq.find(x=>x.id===id); if(!r) return;
     r.status='Released'; r.releasedAt=Date.now(); await save('ledgerReq'); UI.render();
     await syncUp('ledgerReq'); toast('Marked as sent'); },
@@ -2584,7 +2729,8 @@ async function syncDown(show){
       if(Array.isArray(j[k])) DB[k]=j[k]; });
     if(Array.isArray(j.catalogues) && j.catalogues.length) DB.catalogues=j.catalogues;
     if(Array.isArray(j.ledgerreq)) DB.ledgerReq=j.ledgerreq;
-    for(const k of ['outstanding','ledger','gr','cheques','sales','orders','issues','ledgerReq','catalogues']) await save(k);
+    if(Array.isArray(j.settles)) DB.settles=j.settles;
+    for(const k of ['outstanding','ledger','gr','cheques','sales','orders','issues','ledgerReq','catalogues','settles']) await save(k);
     if(show){ UI.render(); toast('Up to date'); }
     return true;
   }catch(e){ if(show) toast('Could not reach the office'); return false; }

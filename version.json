@@ -1,4 +1,4 @@
 {
- "version": "2.9.0",
- "notes": "Tick the bills you are paying and tap Pay Now for the bank details."
+ "version": "3.0.0",
+ "notes": "Settle These Bills — bank details, attach the payment screenshot, and the bills move to Paid Bills. Cheque number and date are read from the picture."
 }
