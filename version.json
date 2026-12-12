@@ -1,4 +1,4 @@
 {
- "version": "2.6.1",
- "notes": "A party's ledger file now imports straight away — no column mapping."
+ "version": "2.7.0",
+ "notes": "Your Top 20 Styles — each party's own most-bought styles, highest net quantity first, PCB left out."
 }

@@ -447,7 +447,7 @@ const P = {
   settings:'app/settings', parties:'app/parties', outstanding:'app/outstanding',
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
-  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap',
+  gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap', psales:'app/psales',
   session:'app/session'
 };
 const DB = {};           // in-memory working copy
@@ -462,6 +462,7 @@ async function loadAll(){
   DB.styles     = await Store.get(P.styles, []);   // style master from the STYLE STOCK Update sheet
   DB.catimg     = await Store.get(P.catimg, {});   // style photos cropped from the catalogue PDF
   DB.divmap     = await Store.get(P.divmap, {});   // which divisions each party buys
+  DB.psales     = await Store.get(P.psales, {});   // each party's own top styles, by net qty
   DB.sales      = await Store.get(P.sales, []);
   DB.catalogues = await Store.get(P.catalogues, []);
   DB.orders     = await Store.get(P.orders, []);
@@ -1098,16 +1099,34 @@ const Stk = {
 const Sales = {
   periods(){ return [...new Set(DB.sales.map(r=>r.period).filter(Boolean))].sort(); },
   forParty(code){ return DB.sales.filter(r=>pis(r.party, code)); },
+  skip(style){ return /^PCB/i.test(String(style||'').trim()); },
+  /* the office's ranked list for this party, matched the same way logins are */
+  ranked(code){
+    const m=DB.psales||{};
+    let rec = m[code];
+    if(!rec){
+      const key=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+      const tail=v=>{ const p=String(v||'').split(/[^A-Za-z0-9]+/).filter(Boolean);
+                      const t=p.length?p[p.length-1]:''; return /^\d{4,}$/.test(t)?t:''; };
+      const wantK=key(code), wantT=tail(code);
+      for(const c in m){ if(key(c)===wantK || (wantT && tail(c)===wantT)){ rec=m[c]; break; } }
+    }
+    return (rec && rec.top) ? rec.top : null;
+  },
   top(code, n){
-    const rows=this.forParty(code); const per=this.periods();
-    const base=per.length?per[0]:null;
+    n = n || 20;
+    const pre=this.ranked(code);
+    if(pre) return pre.filter(t=>!this.skip(t[0]))
+                      .map(t=>({style:t[0], total:num(t[1]), value:num(t[2])}))
+                      .slice(0, n);
+    // fallback: an uploaded sales sheet, highest net quantity first
     const m={};
-    rows.forEach(r=>{ const k=r.style; m[k]=m[k]||{style:k, total:0, by:{}};
-      m[k].total+=num(r.qty); m[k].by[r.period||'-']=(m[k].by[r.period||'-']||0)+num(r.qty); });
-    return Object.values(m)
-      .sort((a,b)=>(b.by[base]||b.total)-(a.by[base]||a.total) || b.total-a.total)
-      .filter(x=>x.total>0 || (x.by[base]||0)>0)
-      .slice(0, n||10);
+    this.forParty(code).forEach(r=>{ const k=String(r.style||'').trim(); if(!k || this.skip(k)) return;
+      m[k]=m[k]||{style:k, total:0, value:0};
+      m[k].total+=num(r.qty); m[k].value+=num(r.value); });
+    return Object.values(m).filter(x=>x.total>0)
+      .sort((a,b)=>b.total-a.total || b.value-a.value)
+      .slice(0, n);
   }
 };
 
@@ -1119,11 +1138,11 @@ function chip(st, rank){
 }
 PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
   view(){
-    const top=Sales.top(SESSION.code,10), per=Sales.periods();
+    const top=Sales.top(SESSION.code,20), per=Sales.periods();
     const all=Stk.styleList();
     const topChips=top.map((t,i)=>{
       const st=all.find(x=>x.code===t.style);
-      if(!st) return '<button class="codechip out" title="'+esc(t.style+' — not in the current stock file')+'" '+
+      if(!st) return '<button class="codechip out" title="'+esc(t.style+' — no longer listed in your divisions')+'" '+
         'style="opacity:.5;cursor:not-allowed">'+esc(t.style)+'</button>';
       return chip(st, i+1);
     }).join('');
@@ -1140,7 +1159,8 @@ PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
       <div id="styResults" style="margin-top:10px"></div>
     </div>
 
-    <div class="rangehd">Your Top 10 Styles${per.length?' &middot; '+esc(per[0]):''}</div>
+    <div class="rangehd">Your Top 20 Styles${DB.settings.salesPeriod?' &middot; '+esc(DB.settings.salesPeriod):(per.length?' &middot; '+esc(per[0]):'')}</div>
+    ${top.length?'<div class="xs muted" style="margin:-4px 2px 8px">Most bought by you, highest quantity first</div>':''}
     ${top.length? '<div class="chipwrap">'+topChips+'</div>'
       : '<div class="xs muted">No purchase history uploaded yet</div>'}
 
@@ -1668,6 +1688,7 @@ aset:{ title:'Settings', sub:()=>'',
         <button class="btn out full sm" style="margin-top:8px" onclick="pullStylesFromBoard(true)">Reload style list (all divisions)</button>
         <button class="btn out full sm" style="margin-top:8px" onclick="pullCatalogueImages(true)">Reload catalogue photos</button>
         <button class="btn out full sm" style="margin-top:8px" onclick="pullDivMap(true)">Reload party divisions</button>
+        <button class="btn out full sm" style="margin-top:8px" onclick="pullPartySales(true)">Reload party sale history</button>
         <div class="xs muted" style="margin-top:9px">
           ${DB.settings.stockAsOf?'Stock as on <b>'+dmy(DB.settings.stockAsOf)+'</b>'+(DB.settings.stockFile?' &middot; '+esc(DB.settings.stockFile):''):'No stock pulled yet'}
           &middot; ${DB.stock.length} rows</div>
@@ -2182,6 +2203,27 @@ async function pullStockFromBoard(manual){
   }
 }
 
+/* ---------------- each party's top styles ---------------- */
+async function pullPartySales(manual){
+  const base=((DB.settings.stockApi||RC_API)||'').trim();
+  if(!base){ if(manual) toast('Set the Stock API URL in Settings first'); return false; }
+  try{
+    const url = base + (base.indexOf('?')>=0 ? '&' : '?') + 'api=psales&t=' + Date.now();
+    const r = await fetch(url, {cache:'no-store'});
+    const j = await r.json();
+    if(!j || !j.ok || !j.parties) throw new Error((j && j.error) || 'no sale history');
+    const n=Object.keys(j.parties).length;
+    if(!n) throw new Error('sale history is empty');
+    DB.psales = j.parties; DB.settings.salesPeriod = j.period || '';
+    await save('psales'); await save('settings');
+    if(manual){ if(SESSION) UI.render(); toast(n+' parties loaded with their top styles'); }
+    return true;
+  }catch(e){
+    if(manual) toast('Could not load sale history: ' + (e.message||e));
+    return false;
+  }
+}
+
 /* ---------------- which divisions each party buys ---------------- */
 async function pullDivMap(manual){
   const base=((DB.settings.stockApi||RC_API)||'').trim();
@@ -2527,6 +2569,7 @@ function startApp(){
   pullStylesFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   if(!Object.keys(DB.catimg||{}).length) pullCatalogueImages(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   pullDivMap(false).then(ok=>{ if(ok && SESSION) UI.render(); });
+  pullPartySales(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   checkForUpdate();
   document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) checkForUpdate(); });
   $('#lpass').addEventListener('keydown',e=>{ if(e.key==='Enter') Auth.login(); });
