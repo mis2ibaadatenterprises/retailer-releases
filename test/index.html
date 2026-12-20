@@ -767,11 +767,33 @@ home:{ title:'Home', sub:()=>SESSION.name,
       ${tile('outstanding','&#128181;','Outstanding')}
       ${tile('ledger','&#128220;','Ledger')}
       ${tile('issues','&#128172;','Issue Raise',open)}
-      ${tile('shop','&#128200;','Top Styles')}
+      ${tile('billing','&#129534;','My Billing',Docs.days().length)}
       ${tile('orders','&#128666;','Delivery')}
       ${tile('gr','&#128230;','Goods Returns',Docs.returns().length||My.gr().filter(g=>g.status!=='Received').length)}
       ${tile('cheques','&#129534;','Cheques')}
     </div>
+    ${(()=>{
+      /* Day-wise billing, newest first. The godown's uploads reach the
+         board index within about fifteen minutes, so a shop sees the
+         day's billing without ringing the office. */
+      const days = Docs.days();
+      if(!days.length && Docs.loading) return '<div class="sec-t">My Billing</div>'+
+        '<div class="card empty"><span class="ic">&#8987;</span>Loading your billing…</div>';
+      if(!days.length) return '';
+      const shown = days.slice(0,3);
+      const totQty = shown.reduce((a,b)=>a+(num(b.qty)||0),0);
+      return '<div class="sec-t">My Billing</div>'+
+        '<div class="list">'+shown.map(d=>
+          '<div class="item clickable" onclick="UI.go(\'billing\',{tab:\'bills\'})"><div class="gr">'+
+            '<div class="t1">'+dmy(d.date)+'</div>'+
+            '<div class="t2">'+d.bills+' bill(s) &middot; '+d.qty+' pcs &middot; '+esc(d.docs.slice(0,2).join(', '))+
+              (d.docs.length>2?' +'+(d.docs.length-2)+' more':'')+'</div>'+
+          '</div><div class="b num">'+inr(d.value)+'</div></div>').join('')+'</div>'+
+        (days.length>3
+          ? '<button class="btn out full sm" style="margin-top:9px" onclick="UI.go(\'billing\')">'+
+            'All '+days.length+' billing days &rsaquo;</button>'
+          : '');
+    })()}
     <div class="sec-t">Recent Orders</div>
     ${ord.length? '<div class="list">'+ord.slice(0,3).map(orderRow).join('')+'</div>'
       : '<div class="card empty"><span class="ic">&#128230;</span>No orders yet<br><button class="btn sm" style="margin-top:10px" onclick="UI.nav(\'shop\')">Browse Catalogue</button></div>'}
