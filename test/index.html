@@ -3072,10 +3072,9 @@ function startApp(){
         Stk._m=null; await save('styles'); }
     }catch(e){}
   }
-  $('#demoBox').innerHTML = DB.settings.sheetUrl
-    ? 'Logins are read live from your Google Sheet. Admin fallback: <b>admin / '+esc(DB.settings.adminPass||'admin123')+'</b>'
-    : 'Test login &mdash; type <b>Shanaya Fashion</b> (or the party code) with password <b>1234</b>.<br>'+
-      'All '+(DB.parties||[]).length+' parties from the sales report can sign in the same way. Admin: <b>admin / admin123</b>';
+  /* This copy is served from a public URL, so the login screen must not
+     print working credentials. The hint is for private builds only. */
+  $('#demoBox').innerHTML = 'Staging build. Sign in with your own party code and password.';
   if(DB.session && DB.session.code){ SESSION=DB.session; startApp(); }
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   pullStylesFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
