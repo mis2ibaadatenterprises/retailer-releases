@@ -2,6 +2,12 @@
   "appId": "com.ibaadat.retailerconnect",
   "appName": "Retailer Connect",
   "webDir": "www",
-  "android": { "allowMixedContent": false },
-  "server": { "androidScheme": "https" }
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https",
+    "url": "https://mis2ibaadatenterprises.github.io/retailer-releases",
+    "cleartext": false
+  }
 }

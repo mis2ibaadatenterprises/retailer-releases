@@ -1,4 +1,4 @@
 {
- "version": "3.4.2",
- "notes": "Credit notes in Outstanding now open their copy, and are labelled as credit notes."
+ "version": "3.5.0",
+ "notes": "The app now updates itself - it loads the latest build each time, and still works offline."
 }
