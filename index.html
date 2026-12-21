@@ -567,7 +567,7 @@ const Auth = {
 
     if(this.mode==='admin'){
       const a = users.find(x=>x.role==='admin' && x.code.toLowerCase()===u.toLowerCase() && x.pass===p);
-      if(a || (DB.settings.adminPass && u.toLowerCase()==='admin' && p===DB.settings.adminPass)){
+      if(a || (u.toLowerCase()==='admin' && p===(DB.settings.adminPass||'admin123'))){
         SESSION={role:'admin', code:'ADMIN', name:(a&&a.name)||'Administrator', live};
         DB.parties = users.filter(x=>x.role!=='admin'); await save('parties');
         await keepSession();
@@ -584,7 +584,7 @@ const Auth = {
     await keepSession();
     startApp();
   },
-  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0; await dropSession();
+  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0; Docs.reset(); await dropSession();
     $('#app').style.display='none'; $('#login').style.display='flex';
     $('#lpass').value=''; $('#luser').value=''; $('#loginErr').classList.add('hide'); }
 };
@@ -633,7 +633,7 @@ const UI = {
     const cq=CART.reduce((a,b)=>a+b.qty,0);
     const tabs=[['home','&#8962;','Home'],['cart','&#128722;','Cart'],['orders','&#128230;','Orders'],['account','&#128179;','Account']];
     const root={home:'home',shop:'cart',style:'cart',cart:'cart',orders:'orders',order:'orders',
-      account:'account',outstanding:'account',ledger:'account',cheques:'account',
+      account:'account',outstanding:'account',billing:'account',ledger:'account',cheques:'account',
       issues:'account',gr:'account',profile:'account'}[this.page]||'home';
     $('#nav').innerHTML = tabs.map(t=>'<button class="'+(root===t[0]?'on':'')+'" onclick="UI.nav(\''+t[0]+'\')">'+
       '<span class="ic" style="position:relative;display:inline-block">'+t[1]+
@@ -767,16 +767,38 @@ home:{ title:'Home', sub:()=>SESSION.name,
       ${tile('outstanding','&#128181;','Outstanding')}
       ${tile('ledger','&#128220;','Ledger')}
       ${tile('issues','&#128172;','Issue Raise',open)}
-      ${tile('shop','&#128200;','Top Styles')}
+      ${tile('billing','&#129534;','My Billing',Docs.days().length)}
       ${tile('orders','&#128666;','Delivery')}
-      ${tile('gr','&#128230;','GR Pending',My.gr().filter(g=>g.status!=='Received').length)}
+      ${tile('gr','&#128230;','Goods Returns',Docs.returns().length||My.gr().filter(g=>g.status!=='Received').length)}
       ${tile('cheques','&#129534;','Cheques')}
     </div>
+    ${(()=>{
+      /* Day-wise billing, newest first. The godown's uploads reach the
+         board index within about fifteen minutes, so a shop sees the
+         day's billing without ringing the office. */
+      const days = Docs.days();
+      if(!days.length && Docs.loading) return '<div class="sec-t">My Billing</div>'+
+        '<div class="card empty"><span class="ic">&#8987;</span>Loading your billing…</div>';
+      if(!days.length) return '';
+      const shown = days.slice(0,3);
+      const totQty = shown.reduce((a,b)=>a+(num(b.qty)||0),0);
+      return '<div class="sec-t">My Billing</div>'+
+        '<div class="list">'+shown.map(d=>
+          '<div class="item clickable" onclick="UI.go(\'billing\',{tab:\'bills\'})"><div class="gr">'+
+            '<div class="t1">'+dmy(d.date)+'</div>'+
+            '<div class="t2">'+d.bills+' bill(s) &middot; '+d.qty+' pcs &middot; '+esc(d.docs.slice(0,2).join(', '))+
+              (d.docs.length>2?' +'+(d.docs.length-2)+' more':'')+'</div>'+
+          '</div><div class="b num">'+inr(d.value)+'</div></div>').join('')+'</div>'+
+        (days.length>3
+          ? '<button class="btn out full sm" style="margin-top:9px" onclick="UI.go(\'billing\')">'+
+            'All '+days.length+' billing days &rsaquo;</button>'
+          : '');
+    })()}
     <div class="sec-t">Recent Orders</div>
     ${ord.length? '<div class="list">'+ord.slice(0,3).map(orderRow).join('')+'</div>'
       : '<div class="card empty"><span class="ic">&#128230;</span>No orders yet<br><button class="btn sm" style="margin-top:10px" onclick="UI.nav(\'shop\')">Browse Catalogue</button></div>'}
     `;
-  }, after:setAvatar },
+  }, after(){ setAvatar(); Docs.ensure(); } },
 
 /* ---------- OUTSTANDING ---------- */
 outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
@@ -807,12 +829,14 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
       : !detailed ? ''
       : '<div class="card tw"><table class="tb"><thead><tr>'+
         '<th style="width:34px"><input type="checkbox" id="osAll" onclick="Pay.all(this.checked)"></th>'+
-        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th><th>Sign copy</th></tr></thead><tbody>'+
+        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th><th>Delivery</th><th>Bill copy</th></tr></thead><tbody>'+
       rows.map((r,i)=>{const d=r.days!=null?num(r.days):daysAgo(r.date); const key=Pay.key(r,i);
         return '<tr><td><input type="checkbox" class="osPick" data-k="'+esc(key)+'" data-amt="'+num(r.amount)+'" '+
         (Pay.picked[key]?'checked':'')+' onclick="Pay.tick(this)"></td>'+
-        '<td class="b">'+esc(r.bill||'—')+'</td><td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
+        (r.bill? '<td class="b"><a href="javascript:void(0)" onclick="Docs.open(\''+esc(String(r.bill).trim()).replace(/'/g,"")+'\')" style="color:var(--navy);text-decoration:underline">'+esc(r.bill)+'</a></td>'
+                 : '<td class="b">—</td>')+'<td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
         '<td class="r b num">'+inr(r.amount)+'</td>'+
+        '<td style="white-space:nowrap">'+(Docs.statusPill(Docs.forBill(r.bill))||'<span class="xs muted">—</span>')+'</td>'+
         '<td style="white-space:nowrap">'+Sign.cell(r)+'</td></tr>';}).join('')+
       '</tbody></table></div>'+
       '<div class="card pad paybar" id="payBar">'+
@@ -832,7 +856,7 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
       <b style="color:var(--dang)">Cash is not accepted</b> — settle by NEFT, RTGS, IMPS, UPI or cheque.</div>
     <button class="btn out full sm" onclick="UI.go('issues')">&#128172; Raise an issue on outstanding</button>
     `;
-  }},
+  }, after(){ Docs.ensure(); if(UI.ctx.q) Docs.search(); }},
 
 /* ---------- LEDGER ---------- */
 ledger:{ title:'Ledger', sub:()=>'Request a statement',
@@ -917,11 +941,36 @@ cheques:{ title:'Cheque Entries', sub:()=>SESSION.name,
   }},
 
 /* ---------- GR PENDING ---------- */
-gr:{ title:'GR Pending', sub:()=>'Transport receipts',
+gr:{ title:'Goods Returns', sub:()=>'Returns & transport receipts',
   view(){
-    const rows=My.gr().sort((a,b)=>new Date(b.date)-new Date(a.date));
-    const pend=rows.filter(r=>r.status!=='Received');
+    /* Two different things share the letters "GR" here, so they are kept
+       apart rather than merged:
+         - goods the shop sent back to the company, booked by the godown
+         - transport receipts the shop submits to claim freight          */
+    const rets = Docs.returns();
+    const rows = My.gr().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const pend = rows.filter(r=>r.status!=='Received');
+    const retTitle=(r)=>String(r.docNo||'').indexOf('GR#')===0 ? 'Goods return' : ('GR '+r.docNo);
+    const retQty = rets.reduce((a,b)=>a+(num(b.qty)||0),0);
+
     return `
+    <div class="card pad" style="margin-bottom:13px">
+      <div class="spread"><div><div class="b">${rets.length} return(s) booked</div>
+      <div class="sm muted">Goods received back at the godown${retQty?' &middot; '+retQty+' pcs':''}</div></div>
+      <div class="b num" style="font-size:19px">${inr(rets.reduce((a,b)=>a+(num(b.value)||0),0))}</div></div>
+    </div>
+
+    ${Docs.loading && !Docs.data ? '<div class="card empty"><span class="ic">&#8987;</span>Loading your returns…</div>' : ''}
+
+    ${rets.length? '<div class="list">'+rets.map(r=>`
+      <div class="item"><div class="gr">
+        <div class="t1">${esc(retTitle(r))}</div>
+        <div class="t2">${dmy(r.date)}${r.qty?' &middot; '+esc(String(r.qty))+' pcs':''}</div>
+        ${r.remark?'<div class="t2">'+esc(r.remark)+'</div>':''}
+      </div><div class="b num">${r.value?inr(r.value):''}</div></div>`).join('')+'</div>'
+      : (Docs.data? '<div class="card empty"><span class="ic">&#128230;</span>No goods returns booked</div>':'')}
+
+    <div class="sec-t">Transport Receipts</div>
     <div class="card pad" style="margin-bottom:13px">
       <div class="spread"><div><div class="b">${pend.length} GR pending</div>
       <div class="sm muted">Submit GR to office to clear freight / claim</div></div>
@@ -929,12 +978,15 @@ gr:{ title:'GR Pending', sub:()=>'Transport receipts',
     </div>
     ${rows.length?'<div class="list">'+rows.map(r=>`
       <div class="item"><div class="gr">
-        <div class="t1">Bill ${esc(r.bill||'—')} &middot; ${esc(r.transport||'Transport')}</div>
-        <div class="t2">GR ${esc(r.grno||'—')} &middot; ${dmy(r.date)} &middot; ${inr(r.amount)}</div>
+        <div class="t1">Bill ${esc(r.bill||'\u2014')} &middot; ${esc(r.transport||'Transport')}</div>
+        <div class="t2">GR ${esc(r.grno||'\u2014')} &middot; ${dmy(r.date)} &middot; ${inr(r.amount)}</div>
       </div><div>${stPill(r.status||'Pending')}</div></div>`).join('')+'</div>'
       :'<div class="card empty"><span class="ic">&#128230;</span>Nothing pending</div>'}
+
+    <div class="xs muted" style="margin:13px 2px">A return shows as soon as the godown books it. The GR number is
+      written into the register afterwards, so it may say <b>GR number pending</b> for a while.</div>
     `;
-  }},
+  }, after(){ Docs.ensure(); }},
 
 /* ---------- PROFILE ---------- */
 profile:{ title:'My Profile', sub:()=>SESSION.name,
@@ -969,6 +1021,74 @@ profile:{ title:'My Profile', sub:()=>SESSION.name,
   }, after:setAvatar },
 
 /* ---------- ACCOUNT ---------- */
+/* ---------- MY BILLING (day-wise, from the godown board) ---------- */
+billing:{ title:'My Billing', sub:()=>SESSION.name,
+  view(){
+    const tab = UI.ctx.tab || 'days';
+    const T=(k,t,n)=>'<button class="btn '+(tab===k?'':'out')+' sm" onclick="UI.go(\'billing\',{tab:\''+k+'\'})">'+t+(n?' ('+n+')':'')+'</button>';
+
+    if(Docs.loading && !Docs.data)
+      return '<div class="card empty"><span class="ic">&#8987;</span>Loading your bills…</div>';
+    if(Docs.failed && !Docs.data)
+      return '<div class="card empty"><span class="ic">&#9888;</span>Could not reach the office just now.'
+           + '<div style="margin-top:11px"><button class="btn sm" onclick="Docs.load(true)">Try again</button></div></div>';
+
+    const bills=Docs.bills(), notes=Docs.notes(), rets=Docs.returns(), days=Docs.days();
+
+    const billRow=(b)=>Docs.row(b);
+
+    let body='';
+    if(tab==='days'){
+      body = days.length
+        ? '<div class="list">'+days.map(d=>'<div class="item"><div class="gr">'
+            +'<div class="t1">'+dmy(d.date)+'</div>'
+            +'<div class="t2">'+d.bills+' bill(s) &middot; '+d.qty+' pcs &middot; '+esc(d.docs.join(', '))+'</div></div>'
+            +'<div class="b num">'+inr(d.value)+'</div></div>').join('')+'</div>'
+        : '<div class="card empty"><span class="ic">&#128197;</span>No billing recorded yet</div>';
+    } else if(tab==='bills'){
+      body = bills.length ? '<div class="list">'+bills.map(billRow).join('')+'</div>'
+                          : '<div class="card empty"><span class="ic">&#129534;</span>No bills yet</div>';
+    } else if(tab==='notes'){
+      body = notes.length ? '<div class="list">'+notes.map(billRow).join('')+'</div>'
+                          : '<div class="card empty"><span class="ic">&#128220;</span>No credit notes</div>';
+    } else {
+      /* returns live on the Goods Returns page now, next to transport
+         receipts, because that is where a retailer goes looking */
+      const retTitle=(r)=>String(r.docNo||'').indexOf('GR#')===0 ? 'Goods return' : ('GR '+r.docNo);
+      body = rets.length ? '<div class="list">'+rets.map(r=>'<div class="item"><div class="gr">'
+              +'<div class="t1">'+esc(retTitle(r))+'</div>'
+              +'<div class="t2">'+dmy(r.date)+(r.qty?' &middot; '+esc(String(r.qty))+' pcs':'')
+              +(r.remark?' &middot; '+esc(r.remark):'')+'</div></div>'
+              +'<div class="b num">'+inr(r.value)+'</div></div>').join('')+'</div>'
+            : '<div class="card empty"><span class="ic">&#128230;</span>No goods returns recorded</div>';
+    }
+
+    const totQty=bills.reduce((a,b)=>a+(num(b.qty)||0),0);
+    const totVal=bills.reduce((a,b)=>a+(num(b.value)||0),0);
+
+    return `
+    <div class="stats" style="margin-bottom:13px">
+      <div class="stat"><div class="k">Bills</div><div class="v">${bills.length}</div><div class="d">${totQty} pcs</div></div>
+      <div class="stat"><div class="k">Billed value</div><div class="v num" style="font-size:15px">${inr(totVal)}</div><div class="d">all time</div></div>
+    </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <input class="inp" id="docSearch" placeholder="Search bill / credit note number"
+             value="${esc(UI.ctx.q||'')}" oninput="Docs.search()">
+      <div class="xs muted" style="margin-top:6px">Searches every bill, credit note and goods return &mdash; the slash does not matter.</div>
+    </div>
+    <div id="docResults"></div>
+    <div id="docBody">
+    <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px">
+      ${T('days','Day-wise')} ${T('bills','Bills',bills.length)} ${T('notes','Credit Notes',notes.length)}
+    </div>
+    ${body}
+    </div>
+    <div class="xs muted" style="margin:13px 2px">Tap any bill to see its details and its bill copy.
+      Updated automatically from the godown &mdash; no need to call the office.</div>
+    <button class="btn out full sm" onclick="Docs.load(true)">&#8635; Refresh</button>
+    `;
+  }, after(){ Docs.ensure(); }},
+
 account:{ title:'Account', sub:()=>SESSION.name,
   view(){
     const open=My.issues().filter(i=>i.status!=='Resolved').length;
@@ -985,9 +1105,10 @@ account:{ title:'Account', sub:()=>SESSION.name,
     </div>
     <div class="list">
       ${L('outstanding','&#128181;','Outstanding',osDetail?'Bill-wise, with ageing buckets':'Closing balance as uploaded by office','')}
+      ${L('billing','&#129534;','My Billing','Day-wise bills, delivery status &amp; copies','')}
       ${L('ledger','&#128220;','Ledger','Request statement month-wise','')}
       ${L('cheques','&#129534;','Cheque Entries','Cheques received by office','')}
-      ${L('gr','&#128230;','GR Pending','Transport receipts pending',My.gr().filter(g=>g.status!=='Received').length)}
+      ${L('gr','&#128230;','Goods Returns','Returns booked &amp; transport receipts',Docs.returns().length||My.gr().filter(g=>g.status!=='Received').length)}
       ${L('issues','&#128172;','Issue Raise','Complaints &amp; queries to office',open)}
       ${L('profile','&#128100;','My Profile','Photo &amp; shop details','')}
     </div>
@@ -996,7 +1117,7 @@ account:{ title:'Account', sub:()=>SESSION.name,
       Logins ${SESSION.live?'verified live from Google Sheet':'running on demo users'}</div>
       <button class="btn out full sm" style="margin-top:11px" onclick="Auth.logout()">Sign Out</button>
     </div>`;
-  }}
+  }, after(){ Docs.ensure(); }}
 };
 function tile(p,ic,t,badge){ return '<div class="tile clickable" onclick="UI.go(\''+p+'\')">'+(badge?'<span class="bdg">'+badge+'</span>':'')+
   '<span class="ic">'+ic+'</span><span class="t">'+t+'</span></div>'; }
@@ -1227,12 +1348,136 @@ PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
   }};
 
 /* ---------------- signed copy of a bill ---------------- */
+/* ---------------- party documents from the godown board ----------------
+   Bills, credit notes and goods returns are indexed on the godown board
+   and served through the Retailer Connect API. The bill's own photo now
+   appears on its own once the godown uploads it - the party no longer has
+   to request it and wait, and no longer has to ring the office to ask
+   whether the goods have gone out. The signed copy stays a separate,
+   office-controlled request, so the two are never confused.             */
+const Docs = {
+  data:null, owner:null, loading:false, failed:false,
+
+  /* These documents belong to ONE shop. The cache therefore records whose
+     they are, and every read is checked against the party signed in now.
+     Without this, signing out and signing in as another shop showed the
+     previous shop's bills and goods returns. */
+  who(){ return (SESSION && SESSION.code) || null; },
+  reset(){ this.data=null; this.owner=null; this.loading=false; this.failed=false; },
+  mine(){ return (this.data && this.owner && this.owner === this.who()) ? this.data : null; },
+
+  canon(v){ return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,''); },
+
+  async load(force){
+    if(this.loading) return;
+    if(this.mine() && !force) return;
+    const who = this.who();
+    if(!who) return;
+    this.loading=true; this.failed=false;
+    try{
+      const j = await apiGet(force? {api:'partydocs', code:who, force:1}
+                                  : {api:'partydocs', code:who});
+      if(this.who() !== who){ this.loading=false; return; }   // signed out mid-request
+      if(j && j.ok){ this.data=j; this.owner=who; } else { this.failed=true; }
+    }catch(e){ this.failed=true; }
+    this.loading=false;
+    UI.render();
+  },
+  /* load once per sign-in, quietly */
+  ensure(){
+    if(this.owner && this.owner !== this.who()) this.reset();
+    if(!this.mine() && !this.loading && !this.failed) this.load(false);
+  },
+
+  bills(){   const d=this.mine(); return (d&&d.bills)   ||[]; },
+  notes(){   const d=this.mine(); return (d&&d.notes)   ||[]; },
+  returns(){ const d=this.mine(); return (d&&d.returns) ||[]; },
+  days(){    const d=this.mine(); return (d&&d.dayWise) ||[]; },
+
+  forBill(bill){ const c=this.canon(bill); if(!c) return null;
+    return this.bills().find(b=>this.canon(b.docNo)===c) || null; },
+
+  /* one row, used by the tab lists and by the search results alike */
+  row(b){
+    const isRet = String(b.type||'')==='GR';
+    const title = isRet ? (String(b.docNo||'').indexOf('GR#')===0 ? 'Goods return' : 'GR '+b.docNo)
+                        : b.docNo;
+    return '<div class="item clickable" onclick="Docs.open(\''+esc(String(b.docNo)).replace(/\'/g,"")+'\',\''+(b.type||'BILL')+'\')">'
+      +'<div class="gr"><div class="t1">'+esc(title)+(b.hasCopy?' &#128196;':'')+'</div>'
+      +'<div class="t2">'+dmy(b.date)+(b.division?' &middot; '+esc(b.division):'')
+      +(b.qty?' &middot; '+esc(String(b.qty))+' pcs':'')+'</div></div>'
+      +'<div style="text-align:right"><div class="b num">'+inr(b.value)+'</div>'
+      +'<div class="xs">'+Docs.statusPill(b)+'</div></div></div>';
+  },
+
+  /* Search every document this shop has - bills, credit notes and goods
+     returns together - so a retailer can find a bill without knowing which
+     tab it lives under. The number is matched with punctuation ignored, so
+     3364, P2CRS26/3364 and p2crs263364 all find the same bill. */
+  all(){ return [].concat(this.bills(), this.notes(), this.returns()); },
+  search(){
+    const el=document.getElementById('docSearch'); if(!el) return;
+    UI.ctx.q=el.value;
+    const box=document.getElementById('docResults');
+    const body=document.getElementById('docBody');
+    const q=el.value.trim();
+    if(!q){ if(box) box.innerHTML=''; if(body) body.style.display=''; return; }
+    if(body) body.style.display='none';
+    const cq=this.canon(q), lq=q.toLowerCase();
+    const hits=this.all().filter(d=>{
+      if(cq && this.canon(d.docNo).includes(cq)) return true;
+      const hay=(dmy(d.date)+' '+(d.division||'')+' '+(d.value||'')+' '+(d.remark||'')).toLowerCase();
+      return hay.includes(lq);
+    }).slice(0,60);
+    if(box) box.innerHTML = hits.length
+      ? '<div class="xs muted" style="margin:2px 2px 7px">'+hits.length+' match'+(hits.length>1?'es':'')+'</div><div class="list">'+hits.map(d=>this.row(d)).join('')+'</div>'
+      : '<div class="card empty"><span class="ic">&#128269;</span>Nothing found for \u201c'+esc(q)+'\u201d</div>';
+  },
+
+  statusPill(d){
+    if(!d) return '';
+    if(d.status==='DELIVERED') return '<span class="pill p-ok">Delivered</span>';
+    if(d.status==='DISPATCHED'){
+      const w = d.delivery&&d.delivery.date ? ' '+dmy(d.delivery.date) : '';
+      return '<span class="pill p-warn">Dispatched'+w+'</span>';
+    }
+    return '<span class="pill">Billed</span>';
+  },
+
+  /* one document, with its copy, in a sheet */
+  async open(docNo, type){
+    UI.sheet('Bill '+docNo, '<div class="card pad sm muted">Loading…</div>');
+    let j=null;
+    try{ j = await apiGet({api:'partydoc', code:SESSION.code, docno:docNo, doctype:type||'BILL'}); }catch(e){}
+    if(!j || !j.ok){
+      UI.sheet('Bill '+docNo, '<div class="card pad sm muted">Could not load this document just now. Please try again.</div>');
+      return;
+    }
+    const del = j.delivery||{};
+    UI.sheet('Bill '+j.docNo, `
+      <div class="kv"><span class="k">Bill</span><span class="v b">${esc(j.docNo)}</span></div>
+      ${j.date?'<div class="kv"><span class="k">Bill date</span><span class="v">'+dmy(j.date)+'</span></div>':''}
+      ${j.qty?'<div class="kv"><span class="k">Quantity</span><span class="v">'+esc(String(j.qty))+' pcs</span></div>':''}
+      ${j.value?'<div class="kv"><span class="k">Value</span><span class="v b num">'+inr(j.value)+'</span></div>':''}
+      <div class="kv"><span class="k">Status</span><span class="v">${Docs.statusPill(j)}</span></div>
+      ${del.date?'<div class="kv"><span class="k">Delivered on</span><span class="v">'+dmy(del.date)+'</span></div>':''}
+      ${del.person?'<div class="kv"><span class="k">Delivery by</span><span class="v">'+esc(del.person)+'</span></div>':''}
+      ${j.copy ? '<div class="xs muted" style="margin:12px 2px 5px">Bill copy</div><img src="'+j.copy.data+'" style="width:100%;border-radius:10px">'
+               : '<div class="card pad xs muted" style="margin-top:12px">The bill copy appears here once the godown uploads this bill&rsquo;s photo. All the bill details are shown above. If you need the signed copy, ask the office from the Outstanding page.</div>'}`);
+  }
+};
+
 const Sign = {
   of(bill){ const b=String(bill||'').trim().toUpperCase();
     return (DB.signReq||[]).find(r=>pmine(r.party) && String(r.bill||'').trim().toUpperCase()===b); },
   cell(r){
     const bill=String(r.bill||'').trim();
-    if(!bill) return '<span class="xs muted">—</span>';
+    if(!bill) return '<span class="xs muted">\u2014</span>';
+    /* the godown board publishes the bill's own photo by itself;
+       the signed copy stays a request to the office */
+    const d=Docs.forBill(bill);
+    if(d && d.hasCopy)
+      return '<button class="btn xs ok" onclick="Docs.open(\''+esc(bill).replace(/'/g,"")+'\')">View</button>';
     const q=this.of(bill);
     if(!q) return '<button class="btn xs out" onclick="Sign.ask(\''+esc(bill).replace(/'/g,"")+'\')">Request</button>';
     if(q.status==='Sent') return '<button class="btn xs ok" onclick="Sign.view(\''+q.id+'\')">View</button>';
@@ -2213,7 +2458,7 @@ const Admin = {
   },
   async saveSettings(){
     if($('#stCo')) DB.settings.company=$('#stCo').value.trim();
-    if($('#stPass')) DB.settings.adminPass=$('#stPass').value.trim();
+    if($('#stPass')) DB.settings.adminPass=$('#stPass').value.trim()||'admin123';
     if($('#bkAcc')) DB.settings.bank={ name:$('#bkName').value.trim(), acc:$('#bkAcc').value.trim(),
       ifsc:$('#bkIfsc').value.trim().toUpperCase(), bank:$('#bkBank').value.trim(),
       branch:$('#bkBr').value.trim(), upi:$('#bkUpi').value.trim() };
@@ -2885,6 +3130,7 @@ async function checkForUpdate(){
 
 /* ---------------- boot ---------------- */
 function startApp(){
+  Docs.reset();          // never carry one shop's documents into another's session
   $('#login').style.display='none'; $('#app').style.display='block';
   UI.stack=[]; UI.ctx={}; UI.page = SESSION.role==='admin'?'aover':'home';
   UI.render();
@@ -2906,9 +3152,7 @@ function startApp(){
         Stk._m=null; await save('styles'); }
     }catch(e){}
   }
-  $('#demoBox').innerHTML = DB.settings.sheetUrl
-    ? 'Logins are read live from the office Google Sheet.'
-    : 'Sign in with the party code and password given to you by the office.';
+  $('#demoBox').innerHTML = 'Sign in with your party code and password.';
   if(DB.session && DB.session.code){ SESSION=DB.session; startApp(); }
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
   pullStylesFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });

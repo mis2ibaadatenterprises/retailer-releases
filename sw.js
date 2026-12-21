@@ -5,6 +5,7 @@ const VERSION = '3.1.0';
 const CACHE   = 'rc-' + VERSION;
 const SHELL   = [
   './', './index.html', './manifest.webmanifest',
+  './stock.json', './sales.json', './styles.json',
   './icons/icon-192.png', './icons/icon-512.png'
 ];
 
