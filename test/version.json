@@ -1,4 +1,4 @@
 {
- "version": "3.3.1",
- "notes": "Fixes documents from a previously signed-in shop showing to the next shop on the same device."
+ "version": "3.4.0",
+ "notes": "Search any bill, credit note or goods return from My Billing - the slash does not matter."
 }

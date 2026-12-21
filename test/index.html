@@ -856,7 +856,7 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
       <b style="color:var(--dang)">Cash is not accepted</b> — settle by NEFT, RTGS, IMPS, UPI or cheque.</div>
     <button class="btn out full sm" onclick="UI.go('issues')">&#128172; Raise an issue on outstanding</button>
     `;
-  }, after(){ Docs.ensure(); }},
+  }, after(){ Docs.ensure(); if(UI.ctx.q) Docs.search(); }},
 
 /* ---------- LEDGER ---------- */
 ledger:{ title:'Ledger', sub:()=>'Request a statement',
@@ -1035,12 +1035,7 @@ billing:{ title:'My Billing', sub:()=>SESSION.name,
 
     const bills=Docs.bills(), notes=Docs.notes(), rets=Docs.returns(), days=Docs.days();
 
-    const billRow=(b)=>'<div class="item clickable" onclick="Docs.open(\''+esc(b.docNo).replace(/\'/g,"")+'\',\''+b.type+'\')">'
-      +'<div class="gr"><div class="t1">'+esc(b.docNo)+(b.hasCopy?' &#128196;':'')+'</div>'
-      +'<div class="t2">'+dmy(b.date)+(b.division?' &middot; '+esc(b.division):'')
-      +(b.qty?' &middot; '+esc(String(b.qty))+' pcs':'')+'</div></div>'
-      +'<div style="text-align:right"><div class="b num">'+inr(b.value)+'</div>'
-      +'<div class="xs">'+Docs.statusPill(b)+'</div></div></div>';
+    const billRow=(b)=>Docs.row(b);
 
     let body='';
     if(tab==='days'){
@@ -1076,10 +1071,18 @@ billing:{ title:'My Billing', sub:()=>SESSION.name,
       <div class="stat"><div class="k">Bills</div><div class="v">${bills.length}</div><div class="d">${totQty} pcs</div></div>
       <div class="stat"><div class="k">Billed value</div><div class="v num" style="font-size:15px">${inr(totVal)}</div><div class="d">all time</div></div>
     </div>
+    <div class="card pad" style="margin-bottom:12px">
+      <input class="inp" id="docSearch" placeholder="Search bill / credit note number"
+             value="${esc(UI.ctx.q||'')}" oninput="Docs.search()">
+      <div class="xs muted" style="margin-top:6px">Searches every bill, credit note and goods return &mdash; the slash does not matter.</div>
+    </div>
+    <div id="docResults"></div>
+    <div id="docBody">
     <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px">
       ${T('days','Day-wise')} ${T('bills','Bills',bills.length)} ${T('notes','Credit Notes',notes.length)}
     </div>
     ${body}
+    </div>
     <div class="xs muted" style="margin:13px 2px">Tap any bill to see its details and its bill copy.
       Updated automatically from the godown &mdash; no need to call the office.</div>
     <button class="btn out full sm" onclick="Docs.load(true)">&#8635; Refresh</button>
@@ -1393,6 +1396,43 @@ const Docs = {
 
   forBill(bill){ const c=this.canon(bill); if(!c) return null;
     return this.bills().find(b=>this.canon(b.docNo)===c) || null; },
+
+  /* one row, used by the tab lists and by the search results alike */
+  row(b){
+    const isRet = String(b.type||'')==='GR';
+    const title = isRet ? (String(b.docNo||'').indexOf('GR#')===0 ? 'Goods return' : 'GR '+b.docNo)
+                        : b.docNo;
+    return '<div class="item clickable" onclick="Docs.open(\''+esc(String(b.docNo)).replace(/\'/g,"")+'\',\''+(b.type||'BILL')+'\')">'
+      +'<div class="gr"><div class="t1">'+esc(title)+(b.hasCopy?' &#128196;':'')+'</div>'
+      +'<div class="t2">'+dmy(b.date)+(b.division?' &middot; '+esc(b.division):'')
+      +(b.qty?' &middot; '+esc(String(b.qty))+' pcs':'')+'</div></div>'
+      +'<div style="text-align:right"><div class="b num">'+inr(b.value)+'</div>'
+      +'<div class="xs">'+Docs.statusPill(b)+'</div></div></div>';
+  },
+
+  /* Search every document this shop has - bills, credit notes and goods
+     returns together - so a retailer can find a bill without knowing which
+     tab it lives under. The number is matched with punctuation ignored, so
+     3364, P2CRS26/3364 and p2crs263364 all find the same bill. */
+  all(){ return [].concat(this.bills(), this.notes(), this.returns()); },
+  search(){
+    const el=document.getElementById('docSearch'); if(!el) return;
+    UI.ctx.q=el.value;
+    const box=document.getElementById('docResults');
+    const body=document.getElementById('docBody');
+    const q=el.value.trim();
+    if(!q){ if(box) box.innerHTML=''; if(body) body.style.display=''; return; }
+    if(body) body.style.display='none';
+    const cq=this.canon(q), lq=q.toLowerCase();
+    const hits=this.all().filter(d=>{
+      if(cq && this.canon(d.docNo).includes(cq)) return true;
+      const hay=(dmy(d.date)+' '+(d.division||'')+' '+(d.value||'')+' '+(d.remark||'')).toLowerCase();
+      return hay.includes(lq);
+    }).slice(0,60);
+    if(box) box.innerHTML = hits.length
+      ? '<div class="xs muted" style="margin:2px 2px 7px">'+hits.length+' match'+(hits.length>1?'es':'')+'</div><div class="list">'+hits.map(d=>this.row(d)).join('')+'</div>'
+      : '<div class="card empty"><span class="ic">&#128269;</span>Nothing found for \u201c'+esc(q)+'\u201d</div>';
+  },
 
   statusPill(d){
     if(!d) return '';
