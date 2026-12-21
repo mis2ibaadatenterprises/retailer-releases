@@ -1,4 +1,4 @@
 {
- "version": "3.5.0",
- "notes": "The app now updates itself - it loads the latest build each time, and still works offline."
+ "version": "3.5.1",
+ "notes": "Shared links now show as Retailer Connect."
 }
