@@ -1393,8 +1393,29 @@ const Docs = {
   returns(){ const d=this.mine(); return (d&&d.returns) ||[]; },
   days(){    const d=this.mine(); return (d&&d.dayWise) ||[]; },
 
-  forBill(bill){ const c=this.canon(bill); if(!c) return null;
-    return this.bills().find(b=>this.canon(b.docNo)===c) || null; },
+  /* Outstanding writes credit notes in the short form the accounts package
+     uses - PR26-118, P2R26-463, SR26-540, KR26-13 - while the godown board
+     files them in full: P1CRSR26/118. Expand the short prefix so tapping a
+     credit note in Outstanding finds its copy. The expanded number must
+     match in full, and the list is already scoped to this one shop, so a
+     number that does not line up simply shows no copy. */
+  CN_PREFIX: {P2R:'P2CRSR', PR:'P1CRSR', SR:'SMCRSR', KR:'KICRSR'},
+  keys(docNo){
+    const c=this.canon(docNo); if(!c) return [];
+    const out=[c];
+    const m=c.match(/^(P2R|PR|SR|KR)(\d{2})(\d+)$/);
+    if(m) out.push(this.CN_PREFIX[m[1]]+m[2]+m[3]);
+    return out;
+  },
+  forBill(bill){
+    const ks=this.keys(bill); if(!ks.length) return null;
+    const pool=this.all();
+    for(const k of ks){
+      const hit=pool.find(b=>this.canon(b.docNo)===k);
+      if(hit) return hit;
+    }
+    return null;
+  },
 
   /* one row, used by the tab lists and by the search results alike */
   row(b){
@@ -1423,7 +1444,7 @@ const Docs = {
     if(body) body.style.display='none';
     const cq=this.canon(q), lq=q.toLowerCase();
     const hits=this.all().filter(d=>{
-      if(cq && this.canon(d.docNo).includes(cq)) return true;
+      if(cq && this.keys(q).some(k=>this.canon(d.docNo).includes(k))) return true;
       const hay=(dmy(d.date)+' '+(d.division||'')+' '+(d.value||'')+' '+(d.remark||'')).toLowerCase();
       return hay.includes(lq);
     }).slice(0,60);
@@ -1444,16 +1465,22 @@ const Docs = {
 
   /* one document, with its copy, in a sheet */
   async open(docNo, type){
-    UI.sheet('Bill '+docNo, '<div class="card pad sm muted">Loading…</div>');
+    /* Outstanding passes the short number (PR26-118); the board knows it as
+       P1CRSR26/118. Resolve it against this shop's own documents first. */
+    const hit  = this.forBill(docNo);
+    const no   = hit ? hit.docNo : docNo;
+    const kind = type || (hit && hit.type) || 'BILL';
+    const word = kind==='CN' ? 'Credit note' : kind==='GR' ? 'Goods return' : 'Bill';
+    UI.sheet(word+' '+no, '<div class="card pad sm muted">Loading…</div>');
     let j=null;
-    try{ j = await apiGet({api:'partydoc', code:SESSION.code, docno:docNo, doctype:type||'BILL'}); }catch(e){}
+    try{ j = await apiGet({api:'partydoc', code:SESSION.code, docno:no, doctype:kind}); }catch(e){}
     if(!j || !j.ok){
-      UI.sheet('Bill '+docNo, '<div class="card pad sm muted">Could not load this document just now. Please try again.</div>');
+      UI.sheet(word+' '+no, '<div class="card pad sm muted">Could not load this document just now. Please try again.</div>');
       return;
     }
-    UI.sheet('Bill '+j.docNo, `
-      <div class="kv"><span class="k">Bill</span><span class="v b">${esc(j.docNo)}</span></div>
-      ${j.date?'<div class="kv"><span class="k">Bill date</span><span class="v">'+dmy(j.date)+'</span></div>':''}
+    UI.sheet(word+' '+j.docNo, `
+      <div class="kv"><span class="k">${word}</span><span class="v b">${esc(j.docNo)}</span></div>
+      ${j.date?'<div class="kv"><span class="k">Date</span><span class="v">'+dmy(j.date)+'</span></div>':''}
       ${j.qty?'<div class="kv"><span class="k">Quantity</span><span class="v">'+esc(String(j.qty))+' pcs</span></div>':''}
       ${j.value?'<div class="kv"><span class="k">Value</span><span class="v b num">'+inr(j.value)+'</span></div>':''}
       ${j.copy ? '<div class="xs muted" style="margin:12px 2px 5px">Bill copy</div><img src="'+j.copy.data+'" style="width:100%;border-radius:10px">'
