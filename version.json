@@ -1,4 +1,4 @@
 {
- "version": "3.4.0",
- "notes": "Search any bill, credit note or goods return from My Billing - the slash does not matter."
+ "version": "3.4.1",
+ "notes": "Delivery status hidden for now; bill copies and search unchanged."
 }

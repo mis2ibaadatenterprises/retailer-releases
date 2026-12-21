@@ -829,14 +829,13 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
       : !detailed ? ''
       : '<div class="card tw"><table class="tb"><thead><tr>'+
         '<th style="width:34px"><input type="checkbox" id="osAll" onclick="Pay.all(this.checked)"></th>'+
-        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th><th>Delivery</th><th>Bill copy</th></tr></thead><tbody>'+
+        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th><th>Bill copy</th></tr></thead><tbody>'+
       rows.map((r,i)=>{const d=r.days!=null?num(r.days):daysAgo(r.date); const key=Pay.key(r,i);
         return '<tr><td><input type="checkbox" class="osPick" data-k="'+esc(key)+'" data-amt="'+num(r.amount)+'" '+
         (Pay.picked[key]?'checked':'')+' onclick="Pay.tick(this)"></td>'+
         (r.bill? '<td class="b"><a href="javascript:void(0)" onclick="Docs.open(\''+esc(String(r.bill).trim()).replace(/'/g,"")+'\')" style="color:var(--navy);text-decoration:underline">'+esc(r.bill)+'</a></td>'
                  : '<td class="b">—</td>')+'<td>'+dmy(r.date)+'</td><td class="r"><span class="pill '+(d>60?'p-dang':d>30?'p-warn':'p-ok')+'">'+d+'</span></td>'+
         '<td class="r b num">'+inr(r.amount)+'</td>'+
-        '<td style="white-space:nowrap">'+(Docs.statusPill(Docs.forBill(r.bill))||'<span class="xs muted">—</span>')+'</td>'+
         '<td style="white-space:nowrap">'+Sign.cell(r)+'</td></tr>';}).join('')+
       '</tbody></table></div>'+
       '<div class="card pad paybar" id="payBar">'+
@@ -1406,8 +1405,7 @@ const Docs = {
       +'<div class="gr"><div class="t1">'+esc(title)+(b.hasCopy?' &#128196;':'')+'</div>'
       +'<div class="t2">'+dmy(b.date)+(b.division?' &middot; '+esc(b.division):'')
       +(b.qty?' &middot; '+esc(String(b.qty))+' pcs':'')+'</div></div>'
-      +'<div style="text-align:right"><div class="b num">'+inr(b.value)+'</div>'
-      +'<div class="xs">'+Docs.statusPill(b)+'</div></div></div>';
+      +'<div style="text-align:right"><div class="b num">'+inr(b.value)+'</div></div></div>';
   },
 
   /* Search every document this shop has - bills, credit notes and goods
@@ -1453,15 +1451,11 @@ const Docs = {
       UI.sheet('Bill '+docNo, '<div class="card pad sm muted">Could not load this document just now. Please try again.</div>');
       return;
     }
-    const del = j.delivery||{};
     UI.sheet('Bill '+j.docNo, `
       <div class="kv"><span class="k">Bill</span><span class="v b">${esc(j.docNo)}</span></div>
       ${j.date?'<div class="kv"><span class="k">Bill date</span><span class="v">'+dmy(j.date)+'</span></div>':''}
       ${j.qty?'<div class="kv"><span class="k">Quantity</span><span class="v">'+esc(String(j.qty))+' pcs</span></div>':''}
       ${j.value?'<div class="kv"><span class="k">Value</span><span class="v b num">'+inr(j.value)+'</span></div>':''}
-      <div class="kv"><span class="k">Status</span><span class="v">${Docs.statusPill(j)}</span></div>
-      ${del.date?'<div class="kv"><span class="k">Delivered on</span><span class="v">'+dmy(del.date)+'</span></div>':''}
-      ${del.person?'<div class="kv"><span class="k">Delivery by</span><span class="v">'+esc(del.person)+'</span></div>':''}
       ${j.copy ? '<div class="xs muted" style="margin:12px 2px 5px">Bill copy</div><img src="'+j.copy.data+'" style="width:100%;border-radius:10px">'
                : '<div class="card pad xs muted" style="margin-top:12px">The bill copy appears here once the godown uploads this bill&rsquo;s photo. All the bill details are shown above. If you need the signed copy, ask the office from the Outstanding page.</div>'}`);
   }
