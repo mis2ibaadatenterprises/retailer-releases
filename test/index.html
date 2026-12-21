@@ -584,7 +584,7 @@ const Auth = {
     await keepSession();
     startApp();
   },
-  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0; await dropSession();
+  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0; Docs.reset(); await dropSession();
     $('#app').style.display='none'; $('#login').style.display='flex';
     $('#lpass').value=''; $('#luser').value=''; $('#loginErr').classList.add('hide'); }
 };
@@ -1353,28 +1353,43 @@ PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
    whether the goods have gone out. The signed copy stays a separate,
    office-controlled request, so the two are never confused.             */
 const Docs = {
-  data:null, loading:false, failed:false,
+  data:null, owner:null, loading:false, failed:false,
+
+  /* These documents belong to ONE shop. The cache therefore records whose
+     they are, and every read is checked against the party signed in now.
+     Without this, signing out and signing in as another shop showed the
+     previous shop's bills and goods returns. */
+  who(){ return (SESSION && SESSION.code) || null; },
+  reset(){ this.data=null; this.owner=null; this.loading=false; this.failed=false; },
+  mine(){ return (this.data && this.owner && this.owner === this.who()) ? this.data : null; },
+
   canon(v){ return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,''); },
 
   async load(force){
     if(this.loading) return;
-    if(this.data && !force) return;
+    if(this.mine() && !force) return;
+    const who = this.who();
+    if(!who) return;
     this.loading=true; this.failed=false;
     try{
-      const j = await apiGet(force? {api:'partydocs', code:SESSION.code, force:1}
-                                  : {api:'partydocs', code:SESSION.code});
-      if(j && j.ok){ this.data=j; } else { this.failed=true; }
+      const j = await apiGet(force? {api:'partydocs', code:who, force:1}
+                                  : {api:'partydocs', code:who});
+      if(this.who() !== who){ this.loading=false; return; }   // signed out mid-request
+      if(j && j.ok){ this.data=j; this.owner=who; } else { this.failed=true; }
     }catch(e){ this.failed=true; }
     this.loading=false;
     UI.render();
   },
   /* load once per sign-in, quietly */
-  ensure(){ if(!this.data && !this.loading && !this.failed) this.load(false); },
+  ensure(){
+    if(this.owner && this.owner !== this.who()) this.reset();
+    if(!this.mine() && !this.loading && !this.failed) this.load(false);
+  },
 
-  bills(){   return (this.data&&this.data.bills)   ||[]; },
-  notes(){   return (this.data&&this.data.notes)   ||[]; },
-  returns(){ return (this.data&&this.data.returns) ||[]; },
-  days(){    return (this.data&&this.data.dayWise) ||[]; },
+  bills(){   const d=this.mine(); return (d&&d.bills)   ||[]; },
+  notes(){   const d=this.mine(); return (d&&d.notes)   ||[]; },
+  returns(){ const d=this.mine(); return (d&&d.returns) ||[]; },
+  days(){    const d=this.mine(); return (d&&d.dayWise) ||[]; },
 
   forBill(bill){ const c=this.canon(bill); if(!c) return null;
     return this.bills().find(b=>this.canon(b.docNo)===c) || null; },
@@ -3075,6 +3090,7 @@ async function checkForUpdate(){
 
 /* ---------------- boot ---------------- */
 function startApp(){
+  Docs.reset();          // never carry one shop's documents into another's session
   $('#login').style.display='none'; $('#app').style.display='block';
   UI.stack=[]; UI.ctx={}; UI.page = SESSION.role==='admin'?'aover':'home';
   UI.render();
