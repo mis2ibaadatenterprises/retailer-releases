@@ -1,4 +1,4 @@
 {
- "version": "3.2.2",
- "notes": "Day-wise billing now on the home page, so the day's bills show without opening anything."
+ "version": "3.3.0",
+ "notes": "Tapping a bill now opens the bill's own photo, not the signed copy. The office controls who sees copies."
 }

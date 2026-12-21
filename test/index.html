@@ -829,7 +829,7 @@ outstanding:{ title:'Outstanding', sub:()=>SESSION.name,
       : !detailed ? ''
       : '<div class="card tw"><table class="tb"><thead><tr>'+
         '<th style="width:34px"><input type="checkbox" id="osAll" onclick="Pay.all(this.checked)"></th>'+
-        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th><th>Delivery</th><th>Sign copy</th></tr></thead><tbody>'+
+        '<th>Bill No</th><th>Date</th><th class="r">Days</th><th class="r">Amount</th><th>Delivery</th><th>Bill copy</th></tr></thead><tbody>'+
       rows.map((r,i)=>{const d=r.days!=null?num(r.days):daysAgo(r.date); const key=Pay.key(r,i);
         return '<tr><td><input type="checkbox" class="osPick" data-k="'+esc(key)+'" data-amt="'+num(r.amount)+'" '+
         (Pay.picked[key]?'checked':'')+' onclick="Pay.tick(this)"></td>'+
@@ -1080,7 +1080,7 @@ billing:{ title:'My Billing', sub:()=>SESSION.name,
       ${T('days','Day-wise')} ${T('bills','Bills',bills.length)} ${T('notes','Credit Notes',notes.length)}
     </div>
     ${body}
-    <div class="xs muted" style="margin:13px 2px">Tap any bill to see its details and the signed copy.
+    <div class="xs muted" style="margin:13px 2px">Tap any bill to see its details and its bill copy.
       Updated automatically from the godown &mdash; no need to call the office.</div>
     <button class="btn out full sm" onclick="Docs.load(true)">&#8635; Refresh</button>
     `;
@@ -1347,10 +1347,11 @@ PARTY_PAGES.shop = { title:'Order Place', sub:()=>SESSION.name,
 /* ---------------- signed copy of a bill ---------------- */
 /* ---------------- party documents from the godown board ----------------
    Bills, credit notes and goods returns are indexed on the godown board
-   and served through the Retailer Connect API. A signed bill copy now
-   appears on its own once the godown scans it - the party no longer has
+   and served through the Retailer Connect API. The bill's own photo now
+   appears on its own once the godown uploads it - the party no longer has
    to request it and wait, and no longer has to ring the office to ask
-   whether the goods have gone out.                                      */
+   whether the goods have gone out. The signed copy stays a separate,
+   office-controlled request, so the two are never confused.             */
 const Docs = {
   data:null, loading:false, failed:false,
   canon(v){ return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,''); },
@@ -1406,8 +1407,8 @@ const Docs = {
       <div class="kv"><span class="k">Status</span><span class="v">${Docs.statusPill(j)}</span></div>
       ${del.date?'<div class="kv"><span class="k">Delivered on</span><span class="v">'+dmy(del.date)+'</span></div>':''}
       ${del.person?'<div class="kv"><span class="k">Delivery by</span><span class="v">'+esc(del.person)+'</span></div>':''}
-      ${j.copy ? '<img src="'+j.copy.data+'" style="width:100%;border-radius:10px;margin-top:12px">'
-               : '<div class="card pad xs muted" style="margin-top:12px">The signed copy appears here once the goods are delivered and the copy is scanned at the godown. All the bill details are shown above.</div>'}`);
+      ${j.copy ? '<div class="xs muted" style="margin:12px 2px 5px">Bill copy</div><img src="'+j.copy.data+'" style="width:100%;border-radius:10px">'
+               : '<div class="card pad xs muted" style="margin-top:12px">The bill copy appears here once the godown uploads this bill&rsquo;s photo. All the bill details are shown above. If you need the signed copy, ask the office from the Outstanding page.</div>'}`);
   }
 };
 
@@ -1417,7 +1418,8 @@ const Sign = {
   cell(r){
     const bill=String(r.bill||'').trim();
     if(!bill) return '<span class="xs muted">\u2014</span>';
-    /* the godown board now publishes the signed copy by itself */
+    /* the godown board publishes the bill's own photo by itself;
+       the signed copy stays a request to the office */
     const d=Docs.forBill(bill);
     if(d && d.hasCopy)
       return '<button class="btn xs ok" onclick="Docs.open(\''+esc(bill).replace(/'/g,"")+'\')">View</button>';
@@ -3094,8 +3096,6 @@ function startApp(){
         Stk._m=null; await save('styles'); }
     }catch(e){}
   }
-  /* This copy is served from a public URL, so the login screen must not
-     print working credentials. The hint is for private builds only. */
   $('#demoBox').innerHTML = 'Staging build. Sign in with your own party code and password.';
   if(DB.session && DB.session.code){ SESSION=DB.session; startApp(); }
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
