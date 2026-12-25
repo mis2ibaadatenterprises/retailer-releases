@@ -850,6 +850,15 @@ function whyUsBlock(){
       '<div class="sm muted" style="margin-top:2px">'+w[2]+'</div></div>').join('')+'</div>';
 }
 
+/* The rating is about Ibaadat, not about this app. The same six headings
+   serve both ends of the scale: at three or below we ask what to improve,
+   at four and five what we are getting right, so the office can read the
+   answers side by side instead of two unrelated lists. */
+const OTHER_TOPIC = 'Others - please specify';
+const FEEDBACK_TOPICS = ['Delivery','Stock','New styles showcase','Technology','Transparency', OTHER_TOPIC];
+const RATE_WORD = ['','Not good','Could be better','Fine','Good','Very good'];
+function askFor(n){ return n<=3 ? 'What can we improve?' : 'What do you like about us?'; }
+
 /** This shop's own rating, if it has given one. */
 function myRating(){
   const f=(DB.feedback||[]).filter(x=>String(x.party)===String(SESSION.code));
@@ -867,7 +876,7 @@ function ratePrompt(){
       '<div style="font-size:22px">&#11088;</div>'+
       '<div style="flex:1;min-width:0">'+
         '<div class="b">'+(r?'Thanks for rating us':'How are we doing?')+'</div>'+
-        '<div class="sm muted">'+(r? 'You gave '+r.rating+' of 5. Tap to change it.' : 'Rate the app and tell us what to fix.')+'</div>'+
+        '<div class="sm muted">'+(r? 'You gave Ibaadat '+r.rating+' of 5. Tap to change it.' : 'Rate Ibaadat and tell us where we stand.')+'</div>'+
       '</div>'+
       (r?'<div>'+stars(r.rating,14)+'</div>':'<button class="btn out sm">Rate</button>')+
     '</div></div>';
@@ -1281,8 +1290,8 @@ support:{ title:'Help & support', sub:()=>supHours()?('Online '+supHours()):'',
         <div style="font-size:21px">&#128179;</div><div class="b" style="margin-top:6px">Payment help</div>
         <div class="sm muted">Bank details, UPI, bill not matched</div></div>
       <div class="card pad clickable" onclick="UI.go('feedback')">
-        <div style="font-size:21px">&#11088;</div><div class="b" style="margin-top:6px">Rate the app</div>
-        <div class="sm muted">Tell us what to fix</div></div>
+        <div style="font-size:21px">&#11088;</div><div class="b" style="margin-top:6px">Rate us</div>
+        <div class="sm muted">How is Ibaadat doing for you?</div></div>
       <div class="card pad clickable" onclick="UI.go('ledger')">
         <div style="font-size:21px">&#128220;</div><div class="b" style="margin-top:6px">Ask for a ledger</div>
         <div class="sm muted">Your statement, by date</div></div>
@@ -1316,34 +1325,38 @@ support:{ title:'Help & support', sub:()=>supHours()?('Online '+supHours()):'',
   }},
 
 /* ---------- FEEDBACK AND RATING ---------- */
-feedback:{ title:'Rate the app', sub:()=>SESSION.name,
+feedback:{ title:'Rate Ibaadat', sub:()=>SESSION.name,
   view(){
     const mine=myRating();
     const n=mine?mine.rating:0;
-    const tags=['Easy to order','Stock is accurate','Outstanding is clear','Office replies fast',
-                'Hard to find styles','Too slow','Something is wrong'];
     const chosen=(mine&&mine.tags)||[];
+    const other=(mine&&mine.other)||'';
     return `
     <div class="card pad" style="margin-bottom:14px;text-align:center">
-      <div class="b" style="font-size:17px">How is the app working for you?</div>
-      <div class="sm muted" style="margin-bottom:12px">Your rating goes straight to the office.</div>
+      <div class="b" style="font-size:17px">How are we doing?</div>
+      <div class="sm muted" style="margin-bottom:12px">Your rating of Ibaadat Enterprises goes straight to the office.</div>
       <div id="rateStars" style="font-size:34px;letter-spacing:4px">
         ${[1,2,3,4,5].map(i=>'<span class="clickable" onclick="Party.setRating('+i+')" id="rs'+i+'" style="cursor:pointer;color:'+(i<=n?'#f6a609':'#d7dbe4')+'">&#9733;</span>').join('')}
       </div>
-      <div class="sm muted" id="rateWord" style="margin-top:6px">${n?esc(['','Not good','Could be better','Fine','Good','Very good'][n]):'Tap a star'}</div>
+      <div class="sm muted" id="rateWord" style="margin-top:6px">${n?esc(RATE_WORD[n]):'Tap a star'}</div>
     </div>
 
-    <div class="card pad" style="margin-bottom:14px">
-      <div class="b" style="margin-bottom:9px">What stood out?</div>
+    <div class="card pad" id="fbAsk" style="margin-bottom:14px;display:${n?'block':'none'}">
+      <div class="b" style="margin-bottom:3px" id="fbQ">${n?esc(askFor(n)):''}</div>
+      <div class="xs muted" style="margin-bottom:10px">Pick as many as you like.</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px">
-        ${tags.map(t=>'<button class="btn out sm tagb'+(chosen.includes(t)?' on':'')+'" data-tag="'+esc(t)+'" onclick="Party.toggleTag(this)" '+
+        ${FEEDBACK_TOPICS.map(t=>'<button class="btn out sm tagb'+(chosen.includes(t)?' on':'')+'" data-tag="'+esc(t)+'" onclick="Party.toggleTag(this)" '+
           'style="'+(chosen.includes(t)?'background:var(--navy);color:#fff':'')+'">'+esc(t)+'</button>').join('')}
+      </div>
+      <div id="fbOtherWrap" class="field" style="margin-top:11px;display:${chosen.includes(OTHER_TOPIC)?'block':'none'}">
+        <label class="lbl">Please specify</label>
+        <input id="fbOther" class="inp" value="${esc(other)}" placeholder="Tell us in a few words">
       </div>
     </div>
 
     <div class="card pad">
-      <div class="field"><label class="lbl">Anything you want to tell us</label>
-        <textarea id="fbMsg" class="inp" rows="4" placeholder="What should we fix or add?">${esc(mine?mine.message||'':'')}</textarea></div>
+      <div class="field"><label class="lbl">Anything else you want to tell us</label>
+        <textarea id="fbMsg" class="inp" rows="4" placeholder="Write freely - the office reads every one.">${esc(mine?mine.message||'':'')}</textarea></div>
       <button class="btn full" onclick="Party.sendFeedback()">${mine?'Update my rating':'Send'}</button>
       ${mine?'<div class="xs muted" style="margin-top:9px;text-align:center">Last sent '+dmy(new Date(mine.at))+'</div>':''}
     </div>
@@ -2251,20 +2264,29 @@ const Party = {
   setRating(n){
     this.rating=n;
     for(let i=1;i<=5;i++){ const el=$('#rs'+i); if(el) el.style.color = i<=n?'#f6a609':'#d7dbe4'; }
-    const w=$('#rateWord'); if(w) w.textContent=['','Not good','Could be better','Fine','Good','Very good'][n];
+    const w=$('#rateWord'); if(w) w.textContent=RATE_WORD[n];
+    const ask=$('#fbAsk'); if(ask) ask.style.display='block';
+    const q=$('#fbQ'); if(q) q.textContent=askFor(n);   // the question turns on the score
   },
   toggleTag(btn){
     const on = btn.classList.toggle('on');
     btn.style.background = on?'var(--navy)':'';
     btn.style.color = on?'#fff':'';
+    if(btn.dataset.tag===OTHER_TOPIC){
+      const wrap=$('#fbOtherWrap');
+      if(wrap){ wrap.style.display = on?'block':'none'; if(on){ const i=$('#fbOther'); if(i) i.focus(); } }
+    }
   },
   async sendFeedback(){
     const mine=myRating();
     const n = this.rating || (mine?mine.rating:0);
     if(!n) return toast('Tap a star first');
     const tags=[...document.querySelectorAll('.tagb.on')].map(b=>b.dataset.tag);
+    const other=($('#fbOther')?$('#fbOther').value.trim():'');
+    if(tags.includes(OTHER_TOPIC) && !other) return toast('Please say what the other thing is');
     const fb={ id:uid('fb'), party:SESSION.code, partyName:SESSION.name,
-      rating:n, tags:tags, message:($('#fbMsg')?$('#fbMsg').value.trim():''),
+      rating:n, asked:askFor(n), tags:tags, other:other,
+      message:($('#fbMsg')?$('#fbMsg').value.trim():''),
       at:Date.now(), app:(window.APP_VERSION||'') };
     DB.feedback = DB.feedback||[];
     DB.feedback.push(fb);
@@ -2565,10 +2587,14 @@ afeed:{ title:'Feedback', sub:()=>{
     const now=Object.values(latest);
     const avg=now.reduce((a,b)=>a+(+b.rating||0),0)/now.length;
     const spread=[5,4,3,2,1].map(n=>[n, now.filter(f=>+f.rating===n).length]);
-    const tagCount={};
-    now.forEach(f=>(f.tags||[]).forEach(t=>{ tagCount[t]=(tagCount[t]||0)+1; }));
-    const tags=Object.keys(tagCount).sort((a,b)=>tagCount[b]-tagCount[a]);
+    /* The same headings mean opposite things at the two ends of the scale,
+       so they are counted apart: what to mend, and what to keep doing. */
     const low=now.filter(f=>+f.rating<=3);
+    const high=now.filter(f=>+f.rating>=4);
+    const tally=list=>{ const c={}; list.forEach(f=>(f.tags||[]).forEach(t=>{ c[t]=(c[t]||0)+1; }));
+      return Object.keys(c).sort((a,b)=>c[b]-c[a]).map(t=>[t,c[t]]); };
+    const mend=tally(low), keep=tally(high);
+    const others=now.filter(f=>f.other);
 
     return `
     <div class="stats">
@@ -2587,17 +2613,29 @@ afeed:{ title:'Feedback', sub:()=>{
         '<div class="sm muted" style="width:26px;text-align:right">'+c+'</div></div>').join('')}
     </div>
 
-    ${tags.length?'<div class="card pad" style="margin-top:14px"><div class="b" style="margin-bottom:9px">What they picked</div>'+
-      '<div style="display:flex;flex-wrap:wrap;gap:8px">'+tags.map(t=>
-        '<span class="pill">'+esc(t)+' &middot; '+tagCount[t]+'</span>').join('')+'</div></div>':''}
+    ${mend.length?'<div class="card pad" style="margin-top:14px"><div class="b" style="margin-bottom:3px">What to improve</div>'+
+      '<div class="xs muted" style="margin-bottom:9px">From the shops that gave three stars or fewer</div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px">'+mend.map(t=>
+        '<span class="pill" style="background:#fdecec;color:#b3261e">'+esc(t[0])+' &middot; '+t[1]+'</span>').join('')+'</div></div>':''}
+
+    ${keep.length?'<div class="card pad" style="margin-top:14px"><div class="b" style="margin-bottom:3px">What they like</div>'+
+      '<div class="xs muted" style="margin-bottom:9px">From the shops that gave four or five</div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px">'+keep.map(t=>
+        '<span class="pill" style="background:#e6f6ee;color:#0f7a4d">'+esc(t[0])+' &middot; '+t[1]+'</span>').join('')+'</div></div>':''}
+
+    ${others.length?'<div class="card pad" style="margin-top:14px"><div class="b" style="margin-bottom:9px">Said something else</div>'+
+      '<div class="list">'+others.map(f=>'<div class="item"><div class="gr">'+
+        '<div class="t1">'+esc(f.partyName||f.party)+'</div>'+
+        '<div class="sm muted">'+esc(f.other)+'</div></div>'+stars(+f.rating,13)+'</div>').join('')+'</div></div>':''}
 
     <div class="sec-t">Every rating</div>
     <div class="card tw"><table class="tb"><thead><tr>
-      <th>When</th><th>Party</th><th>Rating</th><th>Picked</th><th>Comment</th></tr></thead><tbody>
+      <th>When</th><th>Party</th><th>Rating</th><th>Asked</th><th>Picked</th><th>Comment</th></tr></thead><tbody>
       ${all.map(f=>'<tr><td class="sm muted">'+dmy(new Date(f.at))+'</td>'+
         '<td><div class="b">'+esc(f.partyName||f.party)+'</div><div class="xs muted">'+esc(f.party)+'</div></td>'+
         '<td>'+stars(+f.rating,13)+'</td>'+
-        '<td class="sm">'+esc((f.tags||[]).join(', '))+'</td>'+
+        '<td class="xs muted">'+esc(f.asked|| (+f.rating<=3?'What can we improve?':'What do you like about us?'))+'</td>'+
+        '<td class="sm">'+esc((f.tags||[]).join(', '))+(f.other?' &mdash; '+esc(f.other):'')+'</td>'+
         '<td class="sm">'+esc(f.message||'')+'</td></tr>').join('')}
     </tbody></table></div>`;
   }},
@@ -3535,6 +3573,8 @@ function startApp(){
         Stk._m=null; await save('styles'); }
     }catch(e){}
   }
+  /* Never print a working login on the sign-in screen: this page is public,
+     and the earlier text handed out the admin password and a test party. */
   $('#demoBox').innerHTML = 'Sign in with your party code and password.';
   if(DB.session && DB.session.code){ SESSION=DB.session; startApp(); }
   pullStockFromBoard(false).then(ok=>{ if(ok && SESSION) UI.render(); });
