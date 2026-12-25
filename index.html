@@ -336,6 +336,33 @@ function inr(n){ n=Number(n)||0; const neg=n<0; n=Math.abs(Math.round(n));
 function dmy(d){ if(!d) return '—'; const x=new Date(d); if(isNaN(x)) return String(d);
   return String(x.getDate()).padStart(2,'0')+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+x.getFullYear(); }
 function daysAgo(d){ const x=new Date(d); if(isNaN(x)) return 0; return Math.max(0,Math.floor((Date.now()-x.getTime())/86400000)); }
+/* ---- retailer document cutoff ---------------------------------------
+   Bills, credit notes, goods returns and day-wise billing shown to a
+   retailer start from this date. Outstanding is deliberately NOT filtered:
+   an older unpaid bill must still appear there in full. To move the
+   cutoff later, change this one line and nothing else. */
+const DOCS_FROM = '2026-12-01';
+/* Dates reach the app in several shapes - an ISO string, a timestamp, or
+   dd-mm-yyyy as the godown board writes it - so parse all three, and
+   compare as a plain calendar day so timezones cannot shift a bill into
+   the wrong month. */
+function docDate(d){
+  if(d==null||d==='') return null;
+  if(typeof d==='number'){ const x=new Date(d); return isNaN(x)?null:x; }
+  const s=String(d).trim();
+  let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if(m) return new Date(+m[1],+m[2]-1,+m[3]);
+  m=s.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/);
+  if(m){ let y=+m[3]; if(y<100) y+=2000; return new Date(y,+m[2]-1,+m[1]); }
+  const x=new Date(s); return isNaN(x)?null:x;
+}
+function ymd(x){ return x.getFullYear()*10000+(x.getMonth()+1)*100+x.getDate(); }
+function fromCut(d){
+  const x=docDate(d);
+  if(!x) return true;        /* unreadable date: show it rather than risk hiding a new bill */
+  const c=docDate(DOCS_FROM);
+  return !c || ymd(x) >= ymd(c);
+}
 function uid(p){ return (p||'id')+'_'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; $('#toastRoot').appendChild(t);
   setTimeout(()=>t.remove(),2600); }
@@ -1623,10 +1650,14 @@ const Docs = {
     if(!this.mine() && !this.loading && !this.failed) this.load(false);
   },
 
-  bills(){   const d=this.mine(); return (d&&d.bills)   ||[]; },
-  notes(){   const d=this.mine(); return (d&&d.notes)   ||[]; },
-  returns(){ const d=this.mine(); return (d&&d.returns) ||[]; },
-  days(){    const d=this.mine(); return (d&&d.dayWise) ||[]; },
+  /* Every retailer-facing list is cut at DOCS_FROM. rawAll() below keeps
+     the unfiltered pool so a bill copy tapped from Outstanding still
+     opens, however old that unpaid bill is. */
+  bills(){   const d=this.mine(); return ((d&&d.bills)   ||[]).filter(b=>fromCut(b.date)); },
+  notes(){   const d=this.mine(); return ((d&&d.notes)   ||[]).filter(b=>fromCut(b.date)); },
+  returns(){ const d=this.mine(); return ((d&&d.returns) ||[]).filter(b=>fromCut(b.date)); },
+  days(){    const d=this.mine(); return ((d&&d.dayWise) ||[]).filter(b=>fromCut(b.date)); },
+  rawAll(){  const d=this.mine(); return d? [].concat(d.bills||[], d.notes||[], d.returns||[]) : []; },
 
   /* Outstanding writes credit notes in the short form the accounts package
      uses - PR26-118, P2R26-463, SR26-540, KR26-13 - while the godown board
@@ -1644,7 +1675,7 @@ const Docs = {
   },
   forBill(bill){
     const ks=this.keys(bill); if(!ks.length) return null;
-    const pool=this.all();
+    const pool=this.rawAll();
     for(const k of ks){
       const hit=pool.find(b=>this.canon(b.docNo)===k);
       if(hit) return hit;
