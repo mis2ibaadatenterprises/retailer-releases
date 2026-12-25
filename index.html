@@ -121,6 +121,9 @@ hr.sep{border:none;border-top:1px solid var(--line);margin:12px 0}
 .stat .v{font-size:20px;font-weight:750;margin-top:3px;letter-spacing:-.02em}
 .stat .d{font-size:11.5px;color:var(--mut);margin-top:2px}
 .tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+/* Two across, for cards carrying a sentence rather than a word. */
+.tiles2{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+@media(min-width:720px){.tiles2{grid-template-columns:repeat(4,1fr)}}
 .tile{background:#fff;border:1px solid var(--line);border-radius:13px;padding:11px 5px;text-align:center;box-shadow:var(--sh);position:relative}
 .tile .ic{font-size:20px;display:block;margin-bottom:5px}
 .tile .t{font-size:10.5px;font-weight:650;color:var(--navy);line-height:1.25}
@@ -461,6 +464,7 @@ const P = {
   ledger:'app/ledger', ledgerReq:'app/ledgerreq',
   catalogues:'app/catalogues', orders:'app/orders', issues:'app/issues',
   gr:'app/grpending', cheques:'app/cheques', profiles:'app/profiles', stock:'app/stock', sales:'app/sales', styleinfo:'app/styleinfo', styles:'app/styles', catimg:'app/catimg', divmap:'app/divmap', psales:'app/psales', settles:'app/settles', signReq:'app/signreq',
+  feedback:'app/feedback',
   session:'app/session'
 };
 const DB = {};           // in-memory working copy
@@ -482,6 +486,7 @@ async function loadAll(){
   DB.catalogues = await Store.get(P.catalogues, []);
   DB.orders     = await Store.get(P.orders, []);
   DB.issues     = await Store.get(P.issues, []);
+  DB.feedback   = await Store.get(P.feedback, []);  // ratings and comments from the shops
   DB.gr         = await Store.get(P.gr, []);
   DB.cheques    = await Store.get(P.cheques, []);
   DB.profiles   = await Store.get(P.profiles, {});
@@ -643,8 +648,10 @@ const UI = {
     $('#atabsWrap').innerHTML=''; $('#nav').style.display='flex';
     $('#shell').classList.toggle('wide', this.page==='style');
     const cq=CART.reduce((a,b)=>a+b.qty,0);
-    const tabs=[['home','&#8962;','Home'],['cart','&#128722;','Cart'],['orders','&#128230;','Orders'],['account','&#128179;','Account']];
+    const tabs=[['home','&#8962;','Home'],['cart','&#128722;','Cart'],['orders','&#128230;','Orders'],
+      ['support','&#127911;','Support'],['account','&#128179;','Account']];
     const root={home:'home',shop:'cart',style:'cart',cart:'cart',orders:'orders',order:'orders',
+      support:'support',feedback:'support',
       account:'account',outstanding:'account',billing:'account',ledger:'account',cheques:'account',
       issues:'account',gr:'account',profile:'account'}[this.page]||'home';
     $('#nav').innerHTML = tabs.map(t=>'<button class="'+(root===t[0]?'on':'')+'" onclick="UI.nav(\''+t[0]+'\')">'+
@@ -747,6 +754,123 @@ function stPill(s){ const m={Placed:'p-info',Confirmed:'p-info',Billed:'p-warn',
   return '<span class="pill '+(m[s]||'p-mut')+'">'+esc(s)+'</span>'; }
 
 /* =================== PARTY PAGES =================== */
+
+/* =================== HELP, WHY US, RATING ===================
+   The office's numbers are not written into the app: they live in Settings,
+   so they can change without anyone rebuilding and shipping an APK. Where a
+   number has not been filled in, the button for it simply does not appear. */
+/* The office's own number, so a shop that installed the app before anyone
+   touched Settings still has somebody to ring. Anything typed into
+   Settings wins over this. */
+const RC_SUPPORT = { phone:'+91 91414 10202', whatsapp:'9141410202', hours:'' };
+function sup(){
+  const s = DB.settings.support || {};
+  return (s.phone || s.whatsapp) ? s : RC_SUPPORT;
+}
+function supPhone(){ return String(sup().phone||'').replace(/[^0-9+]/g,''); }
+function supWa(){ return String(sup().whatsapp||sup().phone||'').replace(/[^0-9]/g,''); }
+function supHours(){ return sup().hours || ''; }   // no hours promised until the office sets them
+
+function waLink(msg){
+  const n=supWa(); if(!n) return '';
+  return 'https://wa.me/'+(n.length===10?'91'+n:n)+'?text='+encodeURIComponent(msg||'');
+}
+function waHello(){
+  return 'Hello, this is '+(SESSION?SESSION.name:'')+' (code '+(SESSION?SESSION.code:'')+'). ';
+}
+
+/* The call and WhatsApp pair, used on the home page and in Support. */
+function helpStrip(){
+  const ph=supPhone(), wa=waLink(waHello());
+  if(!ph && !wa) return '';
+  return '<div class="card pad" style="margin-top:14px">'+
+    '<div class="b">Need help with an order?</div>'+
+    '<div class="sm muted" style="margin-bottom:11px">'+(supHours()? 'Our team is here '+esc(supHours()) : 'Call or message the office')+'</div>'+
+    '<div class="row">'+
+      (ph?'<a class="btn full" href="tel:'+esc(ph)+'" style="text-align:center;text-decoration:none">&#128222; Call us</a>':'')+
+      (wa?'<a class="btn full" href="'+esc(wa)+'" target="_blank" rel="noopener" style="text-align:center;text-decoration:none;background:#25d366;border-color:#25d366">&#128172; WhatsApp</a>':'')+
+    '</div></div>';
+}
+
+/* What the shops actually do here, in their own terms. */
+const USE_FOR = [
+  ['&#128722;','Place an order','Style by style, size by size, from live stock.'],
+  ['&#128181;','Check outstanding','Bill-wise, with ageing, and pay without a phone call.'],
+  ['&#128220;','Ask for a ledger','Pick the dates; the office sends your statement here.'],
+  ['&#128666;','Follow a delivery','See what is billed and where it has reached.'],
+  ['&#128172;','Raise an issue','Short, damage, rate or delivery - written down, not forgotten.'],
+  ['&#128230;','Goods returns','Raise a return and watch it till it is received.']
+];
+function whatForBlock(){
+  return '<div class="sec-t">What shops use this app for</div>'+
+    '<div class="tiles2">'+USE_FOR.map(u=>
+      '<div class="card pad"><div style="font-size:21px">'+u[0]+'</div>'+
+      '<div class="b" style="margin-top:6px">'+u[1]+'</div>'+
+      '<div class="sm muted" style="margin-top:2px">'+u[2]+'</div></div>').join('')+'</div>';
+}
+
+const WHY_US = [
+  ['&#9201;','Order any hour','No waiting for a salesman to visit or a call to be picked up.'],
+  ['&#128202;','Your account, open','Outstanding, ledger and billing as the office has them, not from memory.'],
+  ['&#128274;','Written down','Every issue, return and ledger request carries a number and a date.'],
+  ['&#128230;','Live stock','What you order is what is lying in the godown today.']
+];
+function whyUsBlock(){
+  return '<div class="sec-t">Why order here</div>'+
+    '<div class="tiles2">'+WHY_US.map(w=>
+      '<div class="card pad"><div style="font-size:21px">'+w[0]+'</div>'+
+      '<div class="b" style="margin-top:6px">'+w[1]+'</div>'+
+      '<div class="sm muted" style="margin-top:2px">'+w[2]+'</div></div>').join('')+'</div>';
+}
+
+/** This shop's own rating, if it has given one. */
+function myRating(){
+  const f=(DB.feedback||[]).filter(x=>String(x.party)===String(SESSION.code));
+  return f.length? f[f.length-1] : null;
+}
+function stars(n,size){
+  let h='';
+  for(let i=1;i<=5;i++) h+='<span style="font-size:'+(size||15)+'px;color:'+(i<=n?'#f6a609':'#d7dbe4')+'">&#9733;</span>';
+  return h;
+}
+function ratePrompt(){
+  const r=myRating();
+  return '<div class="card pad clickable" style="margin-top:14px" onclick="UI.go(\'feedback\')">'+
+    '<div style="display:flex;align-items:center;gap:12px">'+
+      '<div style="font-size:22px">&#11088;</div>'+
+      '<div style="flex:1;min-width:0">'+
+        '<div class="b">'+(r?'Thanks for rating us':'How are we doing?')+'</div>'+
+        '<div class="sm muted">'+(r? 'You gave '+r.rating+' of 5. Tap to change it.' : 'Rate the app and tell us what to fix.')+'</div>'+
+      '</div>'+
+      (r?'<div>'+stars(r.rating,14)+'</div>':'<button class="btn out sm">Rate</button>')+
+    '</div></div>';
+}
+
+/* The questions the office is asked most often. */
+const FAQS = [
+  ['How do I place an order?','Open Order Place, pick a style, then fill the sizes against each colour. The sizes shown in green have stock; red means under five pieces. Add to cart and place the order - the office sees it the moment you do.'],
+  ['When will my order be billed?','Orders placed before the godown closes are taken up the same day. You can follow it under Delivery, where the status moves from Placed to Billed to Delivered.'],
+  ['My outstanding looks wrong. What do I do?','Open Outstanding, find the bill, and raise an issue against it with the category Outstanding. It reaches the office with the bill number attached, so nobody has to hunt for it.'],
+  ['How do I get my ledger?','Under Ledger, choose the dates or pick six months or a year, and send the request. The office uploads your statement against that request and only you can see it.'],
+  ['How do I pay?','Open Outstanding and tap Pay Now for the bank details and UPI id. Enter the payment against the bill afterwards so the office can match it.'],
+  ['Something came short or damaged.','Raise it under Issue Raise with the bill number. For stock going back, use Goods Returns so it is tracked until the godown receives it.'],
+  ['I forgot my password.','Ring or WhatsApp the office with your party code and they will reset it.']
+];
+function faqBlock(){
+  return '<div class="sec-t">Common questions</div><div class="list">'+FAQS.map((f,i)=>
+    '<div class="item clickable" onclick="toggleFaq('+i+')">'+
+      '<div class="gr"><div class="t1">'+esc(f[0])+'</div>'+
+      '<div class="sm muted faqa" id="faq'+i+'" style="display:none;margin-top:6px">'+esc(f[1])+'</div></div>'+
+      '<div class="xs muted" id="faqi'+i+'">+</div></div>').join('')+'</div>';
+}
+function toggleFaq(i){
+  const a=$('#faq'+i), ic=$('#faqi'+i);
+  if(!a) return;
+  const open = a.style.display!=='none';
+  a.style.display = open?'none':'block';
+  if(ic) ic.textContent = open?'+':'\u2212';
+}
+
 const PARTY_PAGES = {
 /* ---------- HOME ---------- */
 home:{ title:'Home', sub:()=>SESSION.name,
@@ -784,6 +908,10 @@ home:{ title:'Home', sub:()=>SESSION.name,
       ${tile('gr','&#128230;','Goods Returns',Docs.returns().length||My.gr().filter(g=>g.status!=='Received').length)}
       ${tile('cheques','&#129534;','Cheques')}
     </div>
+    ${helpStrip()}
+    ${whatForBlock()}
+    ${whyUsBlock()}
+    ${ratePrompt()}
     ${(()=>{
       /* Day-wise billing, newest first. The godown's uploads reach the
          board index within about fifteen minutes, so a shop sees the
@@ -1099,6 +1227,101 @@ billing:{ title:'My Billing', sub:()=>SESSION.name,
     <button class="btn out full sm" onclick="Docs.load(true)">&#8635; Refresh</button>
     `;
   }, after(){ Docs.ensure(); }},
+
+/* ---------- SUPPORT ---------- */
+support:{ title:'Help & support', sub:()=>supHours()?('Online '+supHours()):'',
+  view(){
+    const ph=supPhone(), wa=waLink(waHello());
+    const recent=My.orders().slice(-3).reverse();
+    const open=My.issues().filter(i=>i.status!=='Resolved');
+    return `
+    <div class="card pad" style="margin-bottom:14px">
+      <div class="b" style="font-size:17px">How can we help?</div>
+      <div class="sm muted">${supHours()?'Our team is available '+esc(supHours())+'.':'Call or message us and the office will come back to you.'}</div>
+    </div>
+
+    <div class="tiles2">
+      ${ph?`<a class="card pad clickable" href="tel:${esc(ph)}" style="text-decoration:none;color:inherit">
+        <div style="font-size:21px">&#128222;</div><div class="b" style="margin-top:6px">Call us</div>
+        <div class="sm muted">${esc(sup().phone||'')}</div></a>`:''}
+      ${wa?`<a class="card pad clickable" href="${esc(wa)}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+        <div style="font-size:21px">&#128172;</div><div class="b" style="margin-top:6px">Chat on WhatsApp</div>
+        <div class="sm muted">Usually a quick reply</div></a>`:''}
+      <div class="card pad clickable" onclick="UI.go('issues')">
+        <div style="font-size:21px">&#9888;</div><div class="b" style="margin-top:6px">Report an issue</div>
+        <div class="sm muted">Short, damage, rate or delivery</div></div>
+      <div class="card pad clickable" onclick="UI.go('outstanding')">
+        <div style="font-size:21px">&#128179;</div><div class="b" style="margin-top:6px">Payment help</div>
+        <div class="sm muted">Bank details, UPI, bill not matched</div></div>
+      <div class="card pad clickable" onclick="UI.go('feedback')">
+        <div style="font-size:21px">&#11088;</div><div class="b" style="margin-top:6px">Rate the app</div>
+        <div class="sm muted">Tell us what to fix</div></div>
+      <div class="card pad clickable" onclick="UI.go('ledger')">
+        <div style="font-size:21px">&#128220;</div><div class="b" style="margin-top:6px">Ask for a ledger</div>
+        <div class="sm muted">Your statement, by date</div></div>
+    </div>
+
+    ${open.length? '<div class="sec-t">Your open issues</div><div class="list">'+open.slice(-3).reverse().map(i=>
+        '<div class="item clickable" onclick="UI.go(\'issues\')"><div class="gr">'+
+        '<div class="t1">'+esc(i.subject||i.category)+'</div>'+
+        '<div class="sm muted">'+esc(i.category)+(i.ref?' &middot; '+esc(i.ref):'')+' &middot; '+dmy(new Date(i.at))+'</div>'+
+        '</div><span class="pill">'+esc(i.status)+'</span></div>').join('')+'</div>' : ''}
+
+    <div class="sec-t">Help with a recent order</div>
+    ${recent.length? '<div class="list">'+recent.map(o=>
+        '<div class="item"><div class="gr"><div class="t1">'+esc(o.id)+'</div>'+
+        '<div class="sm muted">'+dmy(new Date(o.at))+' &middot; '+esc(o.status)+'</div></div>'+
+        '<button class="btn out sm" onclick="Party.helpWith(\''+esc(o.id)+'\')">Get help</button></div>').join('')+'</div>'
+      : '<div class="card empty"><span class="ic">&#128230;</span>Your orders will show here for quick help.</div>'}
+
+    ${faqBlock()}
+
+    <div class="card pad" style="margin-top:14px;background:#eef6ef;border-color:#cfe6d3">
+      <div class="b">&#128737; Your account is yours</div>
+      <div class="sm muted">Nobody from Ibaadat will ever ask you for your app password on a call. If someone does, put the phone down and ring the office on the number above.</div>
+    </div>
+
+    ${ph? '<a class="card pad clickable" href="tel:'+esc(ph)+'" style="margin-top:14px;display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit">'+
+      '<div style="flex:1"><div class="sm muted">Support number</div><div class="b" style="font-size:18px">'+esc(sup().phone)+'</div></div>'+
+      '<div style="font-size:22px">&#128222;</div></a>' :
+      '<div class="card pad" style="margin-top:14px"><div class="sm muted">The office has not put a support number in yet. Settings &rsaquo; Support in the admin dashboard.</div></div>'}
+    `;
+  }},
+
+/* ---------- FEEDBACK AND RATING ---------- */
+feedback:{ title:'Rate the app', sub:()=>SESSION.name,
+  view(){
+    const mine=myRating();
+    const n=mine?mine.rating:0;
+    const tags=['Easy to order','Stock is accurate','Outstanding is clear','Office replies fast',
+                'Hard to find styles','Too slow','Something is wrong'];
+    const chosen=(mine&&mine.tags)||[];
+    return `
+    <div class="card pad" style="margin-bottom:14px;text-align:center">
+      <div class="b" style="font-size:17px">How is the app working for you?</div>
+      <div class="sm muted" style="margin-bottom:12px">Your rating goes straight to the office.</div>
+      <div id="rateStars" style="font-size:34px;letter-spacing:4px">
+        ${[1,2,3,4,5].map(i=>'<span class="clickable" onclick="Party.setRating('+i+')" id="rs'+i+'" style="cursor:pointer;color:'+(i<=n?'#f6a609':'#d7dbe4')+'">&#9733;</span>').join('')}
+      </div>
+      <div class="sm muted" id="rateWord" style="margin-top:6px">${n?esc(['','Not good','Could be better','Fine','Good','Very good'][n]):'Tap a star'}</div>
+    </div>
+
+    <div class="card pad" style="margin-bottom:14px">
+      <div class="b" style="margin-bottom:9px">What stood out?</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${tags.map(t=>'<button class="btn out sm tagb'+(chosen.includes(t)?' on':'')+'" data-tag="'+esc(t)+'" onclick="Party.toggleTag(this)" '+
+          'style="'+(chosen.includes(t)?'background:var(--navy);color:#fff':'')+'">'+esc(t)+'</button>').join('')}
+      </div>
+    </div>
+
+    <div class="card pad">
+      <div class="field"><label class="lbl">Anything you want to tell us</label>
+        <textarea id="fbMsg" class="inp" rows="4" placeholder="What should we fix or add?">${esc(mine?mine.message||'':'')}</textarea></div>
+      <button class="btn full" onclick="Party.sendFeedback()">${mine?'Update my rating':'Send'}</button>
+      ${mine?'<div class="xs muted" style="margin-top:9px;text-align:center">Last sent '+dmy(new Date(mine.at))+'</div>':''}
+    </div>
+    `;
+  }},
 
 account:{ title:'Account', sub:()=>SESSION.name,
   view(){
@@ -1992,6 +2215,41 @@ const Party = {
       addr:$('#pfAddr').value.trim(), gst:$('#pfGst').value.trim()};
     await save('profiles'); toast('Details saved');
   },
+  /* ---- rating and feedback ---- */
+  rating:0, tags:null,
+  setRating(n){
+    this.rating=n;
+    for(let i=1;i<=5;i++){ const el=$('#rs'+i); if(el) el.style.color = i<=n?'#f6a609':'#d7dbe4'; }
+    const w=$('#rateWord'); if(w) w.textContent=['','Not good','Could be better','Fine','Good','Very good'][n];
+  },
+  toggleTag(btn){
+    const on = btn.classList.toggle('on');
+    btn.style.background = on?'var(--navy)':'';
+    btn.style.color = on?'#fff':'';
+  },
+  async sendFeedback(){
+    const mine=myRating();
+    const n = this.rating || (mine?mine.rating:0);
+    if(!n) return toast('Tap a star first');
+    const tags=[...document.querySelectorAll('.tagb.on')].map(b=>b.dataset.tag);
+    const fb={ id:uid('fb'), party:SESSION.code, partyName:SESSION.name,
+      rating:n, tags:tags, message:($('#fbMsg')?$('#fbMsg').value.trim():''),
+      at:Date.now(), app:(window.APP_VERSION||'') };
+    DB.feedback = DB.feedback||[];
+    DB.feedback.push(fb);
+    await save('feedback');
+    this.rating=0;
+    UI.nav('support');
+    try{
+      const j = await apiPost({api:'feedback', feedback:fb});
+      toast(j && j.ok ? 'Thank you - the office has it' : 'Saved. It will reach the office at the next sync.');
+    }catch(e){ toast('Saved. It will reach the office at the next sync.'); }
+  },
+  /* Carries the order number into a fresh issue, so nobody retypes it. */
+  helpWith(orderId){
+    UI.go('issues', {ref:orderId});
+    setTimeout(()=>{ const r=$('#isRef'); if(r) r.value=orderId; const sub=$('#isSub'); if(sub) sub.focus(); },60);
+  },
   async raise(){
     const s=$('#isSub').value.trim(), m=$('#isMsg').value.trim();
     if(!s||!m) return toast('Enter subject and details');
@@ -2020,6 +2278,7 @@ const ADMIN_TABS=[
   ['aover','Overview',null],
   ['aorders','Orders',()=>DB.orders.filter(o=>o.status==='Placed').length],
   ['aissues','Issues',()=>DB.issues.filter(i=>i.status!=='Resolved').length],
+  ['afeed','Feedback',()=>(DB.feedback||[]).length],
   ['aledger','Ledger Req',()=>DB.ledgerReq.filter(r=>r.status==='Requested').length],
   ['apay','Payments',()=>(DB.settles||[]).filter(r=>r.status==='Submitted').length],
   ['asign','Sign Copies',()=>(DB.signReq||[]).filter(r=>r.status==='Requested').length],
@@ -2261,6 +2520,56 @@ aparties:{ title:'Parties', sub:()=>DB.parties.length+' retailers',
     </tbody></table></div>`;
   }},
 
+afeed:{ title:'Feedback', sub:()=>{
+    const f=DB.feedback||[]; if(!f.length) return 'nothing yet';
+    const a=f.reduce((x,y)=>x+(+y.rating||0),0)/f.length;
+    return (Math.round(a*10)/10)+' out of 5 from '+f.length+' shop'+(f.length===1?'':'s');
+  },
+  view(){
+    /* One shop can rate more than once; the newest stands, and the rest
+       stay underneath as history. */
+    const all=(DB.feedback||[]).slice().sort((a,b)=>b.at-a.at);
+    if(!all.length) return '<div class="card empty"><span class="ic">&#11088;</span>No shop has rated the app yet.</div>';
+    const latest={}; all.forEach(f=>{ if(!latest[f.party]) latest[f.party]=f; });
+    const now=Object.values(latest);
+    const avg=now.reduce((a,b)=>a+(+b.rating||0),0)/now.length;
+    const spread=[5,4,3,2,1].map(n=>[n, now.filter(f=>+f.rating===n).length]);
+    const tagCount={};
+    now.forEach(f=>(f.tags||[]).forEach(t=>{ tagCount[t]=(tagCount[t]||0)+1; }));
+    const tags=Object.keys(tagCount).sort((a,b)=>tagCount[b]-tagCount[a]);
+    const low=now.filter(f=>+f.rating<=3);
+
+    return `
+    <div class="stats">
+      <div class="stat"><div class="k">Average</div><div class="v num">${Math.round(avg*10)/10}</div><div class="d">${stars(Math.round(avg),13)}</div></div>
+      <div class="stat"><div class="k">Shops rated</div><div class="v num">${now.length}</div><div class="d">of ${DB.parties.length} with logins</div></div>
+      <div class="stat"><div class="k">3 or below</div><div class="v num" style="color:${low.length?'var(--dang)':'var(--ok)'}">${low.length}</div><div class="d">worth a call</div></div>
+      <div class="stat"><div class="k">With a comment</div><div class="v num">${now.filter(f=>f.message).length}</div><div class="d">read them below</div></div>
+    </div>
+
+    <div class="card pad" style="margin-top:14px">
+      <div class="b" style="margin-bottom:9px">Spread</div>
+      ${spread.map(([n,c])=>'<div style="display:flex;align-items:center;gap:9px;margin-bottom:6px">'+
+        '<div class="sm" style="width:52px">'+n+' star</div>'+
+        '<div style="flex:1;height:8px;background:#eef1f8;border-radius:5px;overflow:hidden">'+
+          '<div style="height:100%;width:'+(now.length?Math.round(c/now.length*100):0)+'%;background:var(--navy)"></div></div>'+
+        '<div class="sm muted" style="width:26px;text-align:right">'+c+'</div></div>').join('')}
+    </div>
+
+    ${tags.length?'<div class="card pad" style="margin-top:14px"><div class="b" style="margin-bottom:9px">What they picked</div>'+
+      '<div style="display:flex;flex-wrap:wrap;gap:8px">'+tags.map(t=>
+        '<span class="pill">'+esc(t)+' &middot; '+tagCount[t]+'</span>').join('')+'</div></div>':''}
+
+    <div class="sec-t">Every rating</div>
+    <div class="card tw"><table class="tb"><thead><tr>
+      <th>When</th><th>Party</th><th>Rating</th><th>Picked</th><th>Comment</th></tr></thead><tbody>
+      ${all.map(f=>'<tr><td class="sm muted">'+dmy(new Date(f.at))+'</td>'+
+        '<td><div class="b">'+esc(f.partyName||f.party)+'</div><div class="xs muted">'+esc(f.party)+'</div></td>'+
+        '<td>'+stars(+f.rating,13)+'</td>'+
+        '<td class="sm">'+esc((f.tags||[]).join(', '))+'</td>'+
+        '<td class="sm">'+esc(f.message||'')+'</td></tr>').join('')}
+    </tbody></table></div>`;
+  }},
 aset:{ title:'Settings', sub:()=>'',
   view(){
     return `<div class="adgrid">
@@ -2291,6 +2600,14 @@ aset:{ title:'Settings', sub:()=>'',
         <div class="field"><label class="lbl">Bank</label><input id="bkBank" class="inp" value="${esc((DB.settings.bank||{}).bank||'IDFC FIRST Bank')}"></div>
         <div class="field"><label class="lbl">Branch</label><input id="bkBr" class="inp" value="${esc((DB.settings.bank||{}).branch||'Powai Branch, Ground Floor, Shop No.11, Ventura Building, Mumbai 400076')}"></div>
         <div class="field"><label class="lbl">UPI id (optional)</label><input id="bkUpi" class="inp" value="${esc((DB.settings.bank||{}).upi||'')}"></div>
+        <hr class="sep">
+        <div class="b" style="margin-bottom:3px">Support</div>
+        <div class="xs muted" style="margin-bottom:10px">These drive the Call us and WhatsApp buttons the shops see. Leave one empty and that button does not appear.</div>
+        <div class="row">
+          <div class="field"><label class="lbl">Phone to call</label><input id="spPhone" class="inp" value="${esc((DB.settings.support||{}).phone||'')}" placeholder="+91 ..."></div>
+          <div class="field"><label class="lbl">WhatsApp number</label><input id="spWa" class="inp" value="${esc((DB.settings.support||{}).whatsapp||'')}" placeholder="10 digits"></div>
+        </div>
+        <div class="field"><label class="lbl">Hours shown to shops</label><input id="spHrs" class="inp" value="${esc((DB.settings.support||{}).hours||'')}" placeholder="10 am - 7 pm, Monday to Saturday"></div>
         <button class="btn full" onclick="Admin.saveSettings()">Save Settings</button>
         <hr class="sep">
         <div class="xs muted" style="margin-bottom:8px">Clearing removes every uploaded figure &mdash; outstanding, ledger, orders, issues, GR, cheques, catalogue. Logins and the daily stock are not affected.</div>
@@ -2495,6 +2812,8 @@ const Admin = {
     if($('#bkAcc')) DB.settings.bank={ name:$('#bkName').value.trim(), acc:$('#bkAcc').value.trim(),
       ifsc:$('#bkIfsc').value.trim().toUpperCase(), bank:$('#bkBank').value.trim(),
       branch:$('#bkBr').value.trim(), upi:$('#bkUpi').value.trim() };
+    if($('#spPhone')) DB.settings.support={ phone:$('#spPhone').value.trim(),
+      whatsapp:$('#spWa').value.trim(), hours:$('#spHrs').value.trim() };
     await save('settings'); toast('Settings saved');
   },
   async wipe(){
