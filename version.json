@@ -1,4 +1,4 @@
 {
- "version": "3.7.0",
- "notes": "Goods returns now show as the one credit note that closed them, green with its value and copy. My Billing is Bills and Credit Notes only. Every page of a bill copy is shown, and a bill can be taken away as a PDF."
+ "version": "3.7.2",
+ "notes": "A goods return now reads its credit note from the register line itself, so a return closed in a credit note never shows as pending again. Returns carry the register's own column headings."
 }

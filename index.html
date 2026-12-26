@@ -1135,32 +1135,62 @@ gr:{ title:'Goods Returns', sub:()=>'Returns & credit notes',
     const done    = groups.filter(g=>!g.pending);
     const cnVal   = done.reduce((a,g)=>a+g.value,0);
 
-    /* the pieces as the godown booked them - style, size, colour and the
-       reason, exactly the register's own line, and never an amount */
-    const lines=(g)=>g.lines.map(l=>'<div class="t2">&bull; '+esc(l.remark||'')
-        +(l.qty>1?' &middot; '+l.qty+' pcs':'')+'</div>').join('');
+    /* the pieces as the godown booked them, under the register's own
+       column headings - and never an amount against a piece */
+    const fld=(k,v)=>v?'<div><div style="font-size:10.5px;color:var(--mut);font-weight:700;'
+        +'text-transform:uppercase;letter-spacing:.04em">'+k+'</div>'
+        +'<div style="font-weight:650;font-size:13px">'+esc(String(v))+'</div></div>':'';
+
+    const table=(g)=>{
+      const anyBill=g.lines.some(l=>l.cols.bill);
+      return '<div class="tw"><table class="tb"><thead><tr>'
+        +(anyBill?'<th>Bill No.</th>':'')
+        +'<th>Style Code</th><th>Size</th><th>Colour</th><th class="r">Qty</th><th>Reason of GR</th>'
+        +'</tr></thead><tbody>'
+        +g.lines.map(l=>{ const c=l.cols;
+            return '<tr>'+(anyBill?'<td>'+esc(c.bill||'\u2014')+'</td>':'')
+              +'<td class="b">'+esc(c.style||'\u2014')+'</td><td>'+esc(c.size||'\u2014')+'</td>'
+              +'<td>'+esc(c.colour||'\u2014')+'</td><td class="r">'+(l.qty||'')+'</td>'
+              +'<td>'+esc(c.reason||'\u2014')+'</td></tr>'; }).join('')
+        +'</tbody></table></div>';
+    };
+
+    const head=(g)=>'<div style="display:flex;flex-wrap:wrap;gap:9px 20px;margin-top:11px">'
+      +fld('GR Received Date', dmy(g.lines.length?g.lines[0].recd:g.date))
+      +(g.pending?'':fld('GR Date', dmy(g.date)))
+      +(g.pending?'':fld('GR Number', g.docNo))
+      +fld('GR Qty', g.qty+' pcs')
+      +(g.pending?'':fld('GR Value', inr(g.value)))
+      +'</div>';
 
     const openCard=(g)=>`
-      <div class="item"><div class="gr">
-        <div class="t1">Goods return &middot; ${dmy(g.date)}</div>
-        <div class="t2">${g.qty} pcs &middot; credit note not made yet</div>
-        ${lines(g)}
-      </div><div><span class="pill p-warn">Pending</span></div></div>`;
+      <div class="card" style="margin-bottom:11px;overflow:hidden">
+        <div class="pad" style="padding-bottom:11px">
+          <div class="spread">
+            <div><div class="b">Goods return</div>
+            <div class="xs muted">Credit note not made yet</div></div>
+            <span class="pill p-warn">Pending</span>
+          </div>
+          ${head(g)}
+        </div>
+        ${table(g)}
+      </div>`;
 
-    /* once the office closes the return in a credit note the entry turns
+    /* once the office closes the return in a credit note the card turns
        green, carries the credit note's own value and opens its copy */
     const doneCard=(g)=>`
-      <div class="item clickable" style="background:var(--okbg)"
+      <div class="card clickable" style="margin-bottom:11px;overflow:hidden;background:var(--okbg);border-color:#c9ebdc"
            onclick="Docs.open('${esc(String(g.docNo)).replace(/'/g,'')}','CN')">
-        <div class="gr">
-          <div class="t1" style="color:var(--ok)">${esc(g.docNo)}${g.hasCopy?' &#128196;':''}</div>
-          <div class="t2">${dmy(g.date)} &middot; ${g.qty} pcs &middot; credit note closed</div>
-          ${lines(g)}
+        <div class="pad" style="padding-bottom:11px">
+          <div class="spread">
+            <div><div class="b" style="color:var(--ok)">${esc(g.docNo)}${g.hasCopy?' &#128196;':''}</div>
+            <div class="xs muted">Credit note closed${g.hasCopy?' &middot; tap for copy':' &middot; copy awaited'}</div></div>
+            <div class="b num" style="color:var(--ok);font-size:17px">${inr(g.value)}</div>
+          </div>
+          ${head(g)}
         </div>
-        <div style="text-align:right">
-          <div class="b num" style="color:var(--ok)">${inr(g.value)}</div>
-          <div class="xs muted">${g.hasCopy?'Tap for copy':'Copy awaited'}</div>
-        </div></div>`;
+        ${table(g)}
+      </div>`;
 
     return `
     <div class="stats" style="margin-bottom:13px">
@@ -1173,7 +1203,7 @@ gr:{ title:'Goods Returns', sub:()=>'Returns & credit notes',
 
     ${Docs.loading && !Docs.data ? '<div class="card empty"><span class="ic">&#8987;</span>Loading your returns…</div>' : ''}
 
-    ${groups.length? '<div class="list">'+groups.map(g=>g.pending?openCard(g):doneCard(g)).join('')+'</div>'
+    ${groups.length? groups.map(g=>g.pending?openCard(g):doneCard(g)).join('')
       : (Docs.data? '<div class="card empty"><span class="ic">&#128230;</span>No goods returns booked</div>':'')}
 
     <div class="sec-t">Transport Receipts</div>
@@ -1764,23 +1794,54 @@ const Docs = {
     }
     return hits.length===1 ? String(hits[0].docNo) : s;
   },
+  /* The board sends a register line as one string - style, size, colour
+     and the reason joined by a dot. The party is shown it back under the
+     same column headings the godown types it into, so there is no
+     guessing which value is which. */
+  grCols(remark){
+    const parts=String(remark||'').split('\u00b7').map(x=>x.trim()).filter(x=>x!=='');
+    const o={style:'',size:'',colour:'',reason:'',bill:'',cn:'',recd:''}, rest=[];
+    parts.forEach(x=>{
+      if(/^CN\s+/i.test(x))        o.cn  =x.replace(/^CN\s+/i,'').trim();
+      else if(/^Bill\s+/i.test(x)) o.bill=x.replace(/^Bill\s+/i,'').trim();
+      else if(/^Recd\s+/i.test(x)) o.recd=x.replace(/^Recd\s+/i,'').trim();
+      else if(/^GR number pending$/i.test(x)) { /* shown as the Pending badge */ }
+      else rest.push(x);
+    });
+    o.style=rest[0]||''; o.size=rest[1]||''; o.colour=rest[2]||'';
+    o.reason=rest.slice(3).join(' \u00b7 ');
+    return o;
+  },
+
+  /* The credit note a returned piece was closed in. The board now sends
+     it as its own "CN ..." part of the line, because a register row is
+     keyed on the row id and its number can change after it is booked.
+     Rows filed the old way, under the number itself, still read
+     correctly - that is the fallback. */
+  grCnNo(r){
+    const c=this.grCols(r.remark);
+    if(c.cn) return this.grFullNo(c.cn) || c.cn;
+    if(String(r.docNo||'').indexOf('GR#')===0) return '';
+    return this.grFullNo(r.docNo);
+  },
   returnGroups(){
     const rows=this.returns().slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
     const groups=[], by={};
     rows.forEach(r=>{
-      const pending = String(r.docNo||'').indexOf('GR#')===0 || !this.grFullNo(r.docNo);
-      const no  = pending ? '' : this.grFullNo(r.docNo);
-      const key = pending ? 'P|'+r.date : 'C|'+this.canon(no);
+      const no      = this.grCnNo(r);
+      const pending = !no;
+      const c       = this.grCols(r.remark);
+      const key = pending ? 'P|'+(c.recd||r.date) : 'C|'+this.canon(no);
       let g=by[key];
       if(!g){ g=by[key]={pending:pending, docNo:no, date:r.date, lines:[]}; groups.push(g); }
       if(!pending && this.canon(no).length>this.canon(g.docNo).length) g.docNo=no;
       if(r.date && new Date(r.date) < new Date(g.date)) g.date=r.date;
       /* the same piece written into the register twice under one credit
          note is one return, not two */
-      const sig=(r.remark||'')+'|'+(r.qty||'')+'|'+(r.value||'');
+      const sig=[c.style,c.size,c.colour,c.reason,c.bill,r.qty,r.value].join('|');
       if(!pending && g.lines.some(l=>l.sig===sig)) return;
-      g.lines.push({sig:sig, remark:String(r.remark||'').replace(/ *\u00b7 *GR number pending/i,''),
-                    qty:num(r.qty)||0, value:num(r.value)||0, date:r.date});
+      g.lines.push({sig:sig, cols:c, qty:num(r.qty)||0, value:num(r.value)||0,
+                    date:r.date, recd:c.recd||r.date});
     });
     groups.forEach(g=>{
       const cn = g.pending ? null : this.cnFor(g.docNo);
