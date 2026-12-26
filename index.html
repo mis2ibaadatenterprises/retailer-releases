@@ -1131,9 +1131,26 @@ gr:{ title:'Goods Returns', sub:()=>'Returns & credit notes',
     const groups = Docs.returnGroups();
     const rows = My.gr().sort((a,b)=>new Date(b.date)-new Date(a.date));
     const pend = rows.filter(r=>r.status!=='Received');
-    const openQty = groups.filter(g=>g.pending).reduce((a,g)=>a+g.qty,0);
+    const open    = groups.filter(g=>g.pending);
+    const openQty = open.reduce((a,g)=>a+g.qty,0);
     const done    = groups.filter(g=>!g.pending);
     const cnVal   = done.reduce((a,g)=>a+g.value,0);
+
+    /* A shop looking for one return should not have to pick it out of
+       the whole list, so the two states it can be in are a filter of
+       their own rather than only a colour. */
+    const tab   = UI.ctx.tab==='pending' || UI.ctx.tab==='closed' ? UI.ctx.tab : 'all';
+    const shown = tab==='pending' ? open : tab==='closed' ? done : groups;
+    const F=(k,t,n)=>'<button class="btn '+(tab===k?'':'out')+' sm" '
+      +'onclick="UI.go(\'gr\',{tab:\''+k+'\'})">'+t+(n?' ('+n+')':'')+'</button>';
+    const filters = groups.length
+      ? '<div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px">'
+        +F('all','All',groups.length)+F('pending','Pending',open.length)+F('closed','Credit note done',done.length)
+        +'</div>'
+      : '';
+    const emptyFor = tab==='pending'
+      ? '<div class="card empty"><span class="ic">&#9989;</span>Nothing waiting for a credit note</div>'
+      : '<div class="card empty"><span class="ic">&#128220;</span>No credit note closed yet</div>';
 
     /* the pieces as the godown booked them, under the register's own
        column headings - and never an amount against a piece */
@@ -1203,7 +1220,9 @@ gr:{ title:'Goods Returns', sub:()=>'Returns & credit notes',
 
     ${Docs.loading && !Docs.data ? '<div class="card empty"><span class="ic">&#8987;</span>Loading your returns…</div>' : ''}
 
-    ${groups.length? groups.map(g=>g.pending?openCard(g):doneCard(g)).join('')
+    ${filters}
+    ${groups.length
+      ? (shown.length ? shown.map(g=>g.pending?openCard(g):doneCard(g)).join('') : emptyFor)
       : (Docs.data? '<div class="card empty"><span class="ic">&#128230;</span>No goods returns booked</div>':'')}
 
     <div class="sec-t">Transport Receipts</div>

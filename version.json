@@ -1,4 +1,4 @@
 {
- "version": "3.7.2",
- "notes": "A goods return now reads its credit note from the register line itself, so a return closed in a credit note never shows as pending again. Returns carry the register's own column headings."
+ "version": "3.7.3",
+ "notes": "Goods Returns can be filtered to All, Pending or Credit note done, so a shop can see at a glance which returns are still waiting."
 }

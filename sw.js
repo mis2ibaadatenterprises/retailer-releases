@@ -1,7 +1,7 @@
 /* Retailer Connect — service worker
    Cache-first for the shell, but every launch checks version.json and
    silently installs a new build when one is published. */
-const VERSION = '3.7.2';
+const VERSION = '3.7.3';
 const CACHE   = 'rc-' + VERSION;
 const SHELL   = [
   './', './index.html', './manifest.webmanifest',
