@@ -1,4 +1,4 @@
 {
- "version": "3.7.3",
- "notes": "Goods Returns can be filtered to All, Pending or Credit note done, so a shop can see at a glance which returns are still waiting."
+ "version": "3.7.4",
+ "notes": "A party's ledger statement can be uploaded in any format - Excel, CSV, PDF or a photo - and never asks for the columns to be mapped. The file itself reaches that party, and a ledger spreadsheet still becomes entries as well."
 }

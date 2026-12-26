@@ -1067,9 +1067,11 @@ ledger:{ title:'Ledger', sub:()=>'Request a statement',
     ${reqs.length? '<div class="list">'+reqs.map(r=>{
       const sent = r.status==='Released';
       const n = sent ? Ledg.rows(r).length : 0;
+      const what = !sent ? '' : (n ? ' &middot; '+n+' entries &middot; tap to view'
+                                  : (r.fileName ? ' &middot; statement file &middot; tap to open' : ' &middot; tap to view'));
       return `<div class="item${sent?' clickable':''}" ${sent?'onclick="UI.go(\'ledgerview\',{id:\''+r.id+'\'})"':''}>
         <div class="gr"><div class="t1">${esc(reqPeriod(r))}</div>
-          <div class="t2">Requested ${dmy(r.at)}${sent?' &middot; '+n+' entries &middot; tap to view':''}</div></div>
+          <div class="t2">Requested ${dmy(r.at)}${what}</div></div>
         <div>${stPill(sent?'Sent':r.status)}</div></div>`;}).join('')+'</div>'
       : '<div class="card empty"><span class="ic">&#128220;</span>No ledger requested yet</div>'}
     `;
@@ -1093,12 +1095,17 @@ ledgerview:{ title:'Ledger Statement', sub:()=>SESSION.name,
       <div class="kv"><span class="k">Total Credit</span><span class="v num">${inr(cr)}</span></div>
       <div class="kv"><span class="k b">Closing Balance</span><span class="v num b">${inr(dr-cr)}</span></div>
     </div>
+    ${r.fileName? `<div class="card pad" style="margin-bottom:12px">
+      <div class="spread"><div><div class="b">Statement file</div>
+        <div class="xs muted">${esc(r.fileName)}</div></div>
+        <button class="btn xs ok" onclick="Ledg.openFile('${r.id}')">&#11015; Open</button></div></div>` : ''}
     ${rows.length? '<div class="card tw"><table class="tb"><thead><tr><th>Date</th><th>Particulars</th><th>Voucher</th><th class="r">Debit</th><th class="r">Credit</th><th class="r">Balance</th></tr></thead><tbody>'+
       rows.map(x=>{ bal += num(x.debit)-num(x.credit);
         return '<tr><td>'+dmy(x.date)+'</td><td>'+esc(x.particulars||'—')+'</td><td>'+esc(x.voucher||'')+'</td>'+
         '<td class="r num">'+(num(x.debit)?inr(x.debit):'')+'</td><td class="r num">'+(num(x.credit)?inr(x.credit):'')+'</td>'+
         '<td class="r num b">'+inr(bal)+'</td></tr>';}).join('')+'</tbody></table></div>'
-      : '<div class="card empty"><span class="ic">&#128220;</span>The office has not uploaded entries for this period yet</div>'}
+      : (r.fileName? '<div class="card pad xs muted">The office sent this statement as a file — open it above.</div>'
+                   : '<div class="card empty"><span class="ic">&#128220;</span>The office has not uploaded entries for this period yet</div>')}
     <div class="xs muted" style="margin:12px 2px">Uploaded by the office. For any mismatch, raise an issue.</div>
     `;
   }},
@@ -2714,19 +2721,21 @@ aledger:{ title:'Ledger Requests', sub:()=>'Upload a statement party by party',
     const row = r => {
       const n=Ledg.rows(r).length;
       return '<tr><td class="b">'+esc(r.partyName)+'<div class="xs muted">'+esc(r.party)+'</div></td>'+
-      '<td>'+esc(reqPeriod(r))+'</td><td>'+dmy(r.at)+'</td><td class="r">'+n+'</td><td>'+stPill(r.status==='Released'?'Sent':r.status)+'</td>'+
+      '<td>'+esc(reqPeriod(r))+(r.fileName?'<div class="xs muted">&#128206; '+esc(r.fileName)+'</div>':'')+'</td>'+
+      '<td>'+dmy(r.at)+'</td><td class="r">'+n+'</td><td>'+stPill(r.status==='Released'?'Sent':r.status)+'</td>'+
       '<td class="r" style="white-space:nowrap">'+
         '<button class="btn xs" onclick="document.getElementById(\'lf_'+r.id+'\').click()">&#8679; Upload ledger</button> '+
+        (r.fileName?'<button class="btn xs ok" onclick="Ledg.openFile(\''+r.id+'\')">View file</button> ':'')+
         (r.status==='Requested'
           ? '<button class="btn xs out" onclick="Admin.releaseLedger(\''+r.id+'\')">Mark Sent</button>'
           : '<button class="btn xs out" onclick="Admin.unrelease(\''+r.id+'\')">Undo</button>')+
-        '<input type="file" id="lf_'+r.id+'" class="hide" accept=".xlsx,.xls,.csv" onchange="Upload.pickForParty(\''+r.id+'\',this)">'+
+        '<input type="file" id="lf_'+r.id+'" class="hide" onchange="Upload.pickForParty(\''+r.id+'\',this)">'+
       '</td></tr>';
     };
     return `
     <div class="card pad" style="margin-bottom:14px;background:#f6f8ff;border-color:#d7e0fb">
       <div class="b">${pend.length} request(s) waiting</div>
-      <div class="sm muted">Upload each party's statement against their own request — only that party will see it. Nobody else's ledger is touched.</div>
+      <div class="sm muted">Upload each party's statement against their own request — Excel, CSV, PDF or a photo, whichever you have. Only that party will see it. Nobody else's ledger is touched.</div>
     </div>
     ${pend.length? '<div class="sec-t">Waiting</div><div class="card tw"><table class="tb"><thead><tr><th>Party</th><th>Period</th><th>Requested</th><th class="r">Entries</th><th>Status</th><th></th></tr></thead><tbody>'+
       pend.map(row).join('')+'</tbody></table></div>' : ''}
@@ -3059,6 +3068,24 @@ const Admin = {
     UI.render(); await syncUp('settles'); toast('Rejected — those bills are back in their outstanding'); },
   async reopenPay(id){ const x=(DB.settles||[]).find(r=>r.id===id); if(!x) return;
     x.status='Submitted'; await save('settles'); UI.render(); await syncUp('settles'); },
+  /* Keeps the statement file itself against this request, whatever its
+     format. It goes to the office Drive, never into a sheet cell, so a
+     PDF of any size is fine; only that party can ask for it back. */
+  async attachLedgerFile(r, f){
+    if(f.size > 20*1024*1024){ toast('That file is over 20 MB — please send a smaller one'); return false; }
+    toast('Uploading '+f.name+'\u2026');
+    let data='';
+    try{ data = await fileToDataUri(f); }
+    catch(e){ toast('Could not read that file'); return false; }
+    let j=null;
+    try{ j = await apiPost({api:'ledgerfile', pass:SESSION.pass||'', id:r.id,
+                            name:f.name, mime:f.type||'', data:data}); }catch(e){}
+    if(!j || !j.ok){ toast(j&&j.error ? j.error : 'Could not save the file to the office sheet'); return false; }
+    r.fileId=j.fileId||''; r.fileName=j.name||f.name; r.fileMime=j.mime||f.type||'';
+    r.uploadedAt=Date.now(); r.status='Released'; r.releasedAt=Date.now();
+    await save('ledgerReq'); UI.render();
+    return true;
+  },
   async releaseLedger(id){ const r=DB.ledgerReq.find(x=>x.id===id); if(!r) return;
     r.status='Released'; r.releasedAt=Date.now(); await save('ledgerReq'); UI.render();
     await syncUp('ledgerReq'); toast('Marked as sent'); },
@@ -3195,12 +3222,57 @@ const Admin = {
 /* ---------------- upload + column mapping ---------------- */
 const Upload = {
   pending:null,
-  /* the office uploads one party's statement against their own request */
+  /* The office uploads one party's statement against their own request.
+     Any format is accepted — Excel, CSV, PDF, a photo of a printed
+     statement. The file itself is always kept and handed to that party,
+     and nothing is ever asked: a party's own statement never opens the
+     column-mapping screen. If the file also happens to be a ledger
+     spreadsheet, its entries are read out of it as well, so the party
+     gets a scrollable statement on top of the file. */
   async pickForParty(reqId, inp){
     const r=DB.ledgerReq.find(x=>x.id===reqId);
+    const f=inp.files&&inp.files[0]; inp.value='';
     if(!r) return toast('Request not found');
-    this.forReq=r;
-    await this.pick('ledger', inp);
+    if(!f) return;
+    const kept = await Admin.attachLedgerFile(r, f);
+    /* Even if the file itself could not be kept, a ledger spreadsheet still
+       becomes entries, so the party is not left with nothing. */
+    const m = await this.ledgerRows(f, r);
+    if(m){ this.automap=m; await this.commit(); return; }
+    this.pending=null;
+    UI.render();
+    toast(kept ? 'Statement attached for '+r.partyName+' — only they can open it'
+               : 'That file could not be saved to the office sheet — nothing was changed');
+  },
+  /* Reads a spreadsheet into rows, or null if the file is not one. */
+  async readRows(f){
+    try{
+      if(/\.csv$/i.test(f.name)) return parseCSV(await f.text());
+      if(/\.(xlsx|xls|xlsm)$/i.test(f.name) && window.XLSX){
+        const buf=await f.arrayBuffer();
+        const wb=XLSX.read(buf,{type:'array',cellDates:true});
+        const ws=wb.Sheets[wb.SheetNames[0]];
+        return XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:''});
+      }
+    }catch(e){}
+    return null;
+  },
+  /* Sets this.pending and returns the column map, but only when the file
+     really reads as a ledger. Anything else returns null in silence — the
+     file has already been attached, so there is nothing to ask. */
+  async ledgerRows(f, req){
+    let rows = await this.readRows(f);
+    rows = (rows||[]).filter(r=>r && r.some(c=>String(c).trim()!==''));
+    if(rows.length<2) return null;
+    let hi=0;
+    for(let i=0;i<Math.min(rows.length,25);i++){
+      const filled=rows[i].filter(c=>String(c).trim()!=='').length;
+      if(filled>=3){ hi=i; break; } }
+    this.pending={key:'ledger', head:rows[hi].map(h=>String(h).trim()), rows:rows.slice(hi+1), req:req};
+    const m=this.ledgerMap();
+    if(m) return m;
+    this.pending=null;
+    return null;
   },
   async pick(key, inp){
     const f=inp.files&&inp.files[0]; if(!f) return; inp.value='';
@@ -3220,14 +3292,13 @@ const Upload = {
     for(let i=0;i<Math.min(rows.length,25);i++){
       const filled=rows[i].filter(c=>String(c).trim()!=='').length;
       if(filled>=3){ hi=i; break; } }
-    this.pending={key, head:rows[hi].map(h=>String(h).trim()), rows:rows.slice(hi+1), req:this.forReq||null};
-    this.forReq=null;
-    if(this.pending.req) return this.autoLedger();   // a party's statement needs no mapping
+    this.pending={key, head:rows[hi].map(h=>String(h).trim()), rows:rows.slice(hi+1), req:null};
     this.mapUI();
   },
-  /* A ledger statement always has the same columns, so find them and import.
-     Only if the file does not look like a ledger do we fall back to mapping. */
-  autoLedger(){
+  /* A ledger statement always has the same columns, so find them. Returns
+     the map, or null when the file is not a ledger — the caller decides
+     what to do, and for a party's own statement that is simply nothing. */
+  ledgerMap(){
     const head=this.pending.head.map(h=>String(h).toLowerCase().replace(/[^a-z0-9]/g,''));
     const find=(...pats)=>{
       for(const pat of pats){ const i=head.findIndex(h=>h===pat); if(i>=0) return i; }
@@ -3242,12 +3313,8 @@ const Upload = {
       debit:       find('debit','dr','dramount','debitamount'),
       credit:      find('credit','cr','cramount','creditamount')
     };
-    if(m.date<0 || (m.debit<0 && m.credit<0)){
-      toast('That file does not look like a ledger — map the columns');
-      return this.mapUI();
-    }
-    this.automap=m;
-    this.commit();
+    if(m.date<0 || (m.debit<0 && m.credit<0)) return null;
+    return m;
   },
   guess(label, head){
     const norm=s=>String(s).toLowerCase().replace(/[^a-z0-9]/g,'');
@@ -3441,8 +3508,50 @@ const Ledg = {
     return DB.ledger
       .filter(x=>pis(x.party, r.party) && inRange(normDate(String(x.date||''))))
       .sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  },
+
+  /* The statement file the office attached. It is fetched by request id and
+     checked against the party asking, so one shop can never pull another
+     shop's statement. A PDF opens in the viewer; anything else downloads. */
+  async openFile(id){
+    const r=DB.ledgerReq.find(x=>x.id===id);
+    if(!r) return toast('Request not found');
+    if(!r.fileName && !r.fileId) return toast('No statement file attached yet');
+    const who = (SESSION && SESSION.role==='admin') ? r.party : (SESSION&&SESSION.code);
+    toast('Opening ' + (r.fileName||'statement') + '\u2026');
+    let j=null;
+    try{ j = await apiGet({api:'ledgerfile', code:who, id:r.id}); }catch(e){}
+    if(!j || !j.ok || !j.data) return toast(j&&j.error ? j.error : 'Could not open that file just now');
+    const name = j.name || r.fileName || 'statement';
+    const blob = dataUriToBlob(j.data);
+    if(/pdf/i.test(blob.type) || /\.pdf$/i.test(name)){
+      const url=URL.createObjectURL(blob);
+      const w=window.open(url,'_blank');
+      if(!w) saveBlob(blob,name);              // a blocked pop-up still gets the file
+      setTimeout(()=>URL.revokeObjectURL(url), 60000);
+    } else saveBlob(blob,name);
   }
 };
+
+/* a file the office picked, as a data uri the API can store */
+function fileToDataUri(f){
+  return new Promise((res,rej)=>{ const fr=new FileReader();
+    fr.onload=()=>res(String(fr.result||'')); fr.onerror=()=>rej(new Error('read')); fr.readAsDataURL(f); });
+}
+function dataUriToBlob(u){
+  const str=String(u||''); const c=str.indexOf(',');
+  const mime=(str.slice(0,c).match(/:(.*?);/)||[])[1]||'application/octet-stream';
+  const bin=atob(str.slice(c+1));
+  const arr=new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+  return new Blob([arr],{type:mime});
+}
+function saveBlob(blob,name){
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a'); a.href=url; a.download=name; a.rel='noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 60000);
+}
 function normDate(v){
   if(!v) return '';
   if(/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0,10);
