@@ -329,6 +329,12 @@ table.grid td.l{text-align:left}
 const $ = s => document.querySelector(s);
 const esc = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+/* Day-wise billing is shown on the home page only - My Billing itself
+   carries just the two sections the office keeps, Bills and Credit
+   Notes - so the full day list opens here rather than in a tab. */
+let HOME_DAYS = 3;
+function showAllDays(){ HOME_DAYS = 9999; UI.render(); }
+
 function inr(n){ n=Number(n)||0; const neg=n<0; n=Math.abs(Math.round(n));
   let s=String(n), last3=s.slice(-3), rest=s.slice(0,-3);
   if(rest) s=rest.replace(/\B(?=(\d{2})+(?!\d))/g,',')+','+last3; else s=last3;
@@ -941,7 +947,7 @@ home:{ title:'Home', sub:()=>SESSION.name,
       ${tile('issues','&#128172;','Issue Raise',open)}
       ${tile('billing','&#129534;','My Billing',Docs.days().length)}
       ${tile('orders','&#128666;','Delivery')}
-      ${tile('gr','&#128230;','Goods Returns',Docs.returns().length||My.gr().filter(g=>g.status!=='Received').length)}
+      ${tile('gr','&#128230;','Goods Returns',Docs.returnGroups().filter(g=>g.pending).length||My.gr().filter(g=>g.status!=='Received').length)}
       ${tile('cheques','&#129534;','Cheques')}
     </div>
     ${helpStrip()}
@@ -956,7 +962,7 @@ home:{ title:'Home', sub:()=>SESSION.name,
       if(!days.length && Docs.loading) return '<div class="sec-t">My Billing</div>'+
         '<div class="card empty"><span class="ic">&#8987;</span>Loading your billing…</div>';
       if(!days.length) return '';
-      const shown = days.slice(0,3);
+      const shown = days.slice(0, HOME_DAYS);
       const totQty = shown.reduce((a,b)=>a+(num(b.qty)||0),0);
       return '<div class="sec-t">My Billing</div>'+
         '<div class="list">'+shown.map(d=>
@@ -965,8 +971,8 @@ home:{ title:'Home', sub:()=>SESSION.name,
             '<div class="t2">'+d.bills+' bill(s) &middot; '+d.qty+' pcs &middot; '+esc(d.docs.slice(0,2).join(', '))+
               (d.docs.length>2?' +'+(d.docs.length-2)+' more':'')+'</div>'+
           '</div><div class="b num">'+inr(d.value)+'</div></div>').join('')+'</div>'+
-        (days.length>3
-          ? '<button class="btn out full sm" style="margin-top:9px" onclick="UI.go(\'billing\')">'+
+        (days.length>shown.length
+          ? '<button class="btn out full sm" style="margin-top:9px" onclick="showAllDays()">'+
             'All '+days.length+' billing days &rsaquo;</button>'
           : '');
     })()}
@@ -1116,33 +1122,58 @@ cheques:{ title:'Cheque Entries', sub:()=>SESSION.name,
   }},
 
 /* ---------- GR PENDING ---------- */
-gr:{ title:'Goods Returns', sub:()=>'Returns & transport receipts',
+gr:{ title:'Goods Returns', sub:()=>'Returns & credit notes',
   view(){
     /* Two different things share the letters "GR" here, so they are kept
        apart rather than merged:
          - goods the shop sent back to the company, booked by the godown
          - transport receipts the shop submits to claim freight          */
-    const rets = Docs.returns();
+    const groups = Docs.returnGroups();
     const rows = My.gr().sort((a,b)=>new Date(b.date)-new Date(a.date));
     const pend = rows.filter(r=>r.status!=='Received');
-    const retTitle=(r)=>String(r.docNo||'').indexOf('GR#')===0 ? 'Goods return' : ('GR '+r.docNo);
-    const retQty = rets.reduce((a,b)=>a+(num(b.qty)||0),0);
+    const openQty = groups.filter(g=>g.pending).reduce((a,g)=>a+g.qty,0);
+    const done    = groups.filter(g=>!g.pending);
+    const cnVal   = done.reduce((a,g)=>a+g.value,0);
+
+    /* the pieces as the godown booked them - style, size, colour and the
+       reason, exactly the register's own line, and never an amount */
+    const lines=(g)=>g.lines.map(l=>'<div class="t2">&bull; '+esc(l.remark||'')
+        +(l.qty>1?' &middot; '+l.qty+' pcs':'')+'</div>').join('');
+
+    const openCard=(g)=>`
+      <div class="item"><div class="gr">
+        <div class="t1">Goods return &middot; ${dmy(g.date)}</div>
+        <div class="t2">${g.qty} pcs &middot; credit note not made yet</div>
+        ${lines(g)}
+      </div><div><span class="pill p-warn">Pending</span></div></div>`;
+
+    /* once the office closes the return in a credit note the entry turns
+       green, carries the credit note's own value and opens its copy */
+    const doneCard=(g)=>`
+      <div class="item clickable" style="background:var(--okbg)"
+           onclick="Docs.open('${esc(String(g.docNo)).replace(/'/g,'')}','CN')">
+        <div class="gr">
+          <div class="t1" style="color:var(--ok)">${esc(g.docNo)}${g.hasCopy?' &#128196;':''}</div>
+          <div class="t2">${dmy(g.date)} &middot; ${g.qty} pcs &middot; credit note closed</div>
+          ${lines(g)}
+        </div>
+        <div style="text-align:right">
+          <div class="b num" style="color:var(--ok)">${inr(g.value)}</div>
+          <div class="xs muted">${g.hasCopy?'Tap for copy':'Copy awaited'}</div>
+        </div></div>`;
 
     return `
-    <div class="card pad" style="margin-bottom:13px">
-      <div class="spread"><div><div class="b">${rets.length} return(s) booked</div>
-      <div class="sm muted">Goods received back at the godown${retQty?' &middot; '+retQty+' pcs':''}</div></div>
-      <div class="b num" style="font-size:19px">${inr(rets.reduce((a,b)=>a+(num(b.value)||0),0))}</div></div>
+    <div class="stats" style="margin-bottom:13px">
+      <div class="stat"><div class="k">Awaiting credit note</div><div class="v">${openQty}</div>
+        <div class="d">pcs at the godown</div></div>
+      <div class="stat"><div class="k">Credit notes</div>
+        <div class="v num" style="font-size:15px;color:var(--ok)">${inr(cnVal)}</div>
+        <div class="d">${done.length} closed</div></div>
     </div>
 
     ${Docs.loading && !Docs.data ? '<div class="card empty"><span class="ic">&#8987;</span>Loading your returns…</div>' : ''}
 
-    ${rets.length? '<div class="list">'+rets.map(r=>`
-      <div class="item"><div class="gr">
-        <div class="t1">${esc(retTitle(r))}</div>
-        <div class="t2">${dmy(r.date)}${r.qty?' &middot; '+esc(String(r.qty))+' pcs':''}</div>
-        ${r.remark?'<div class="t2">'+esc(r.remark)+'</div>':''}
-      </div><div class="b num">${r.value?inr(r.value):''}</div></div>`).join('')+'</div>'
+    ${groups.length? '<div class="list">'+groups.map(g=>g.pending?openCard(g):doneCard(g)).join('')+'</div>'
       : (Docs.data? '<div class="card empty"><span class="ic">&#128230;</span>No goods returns booked</div>':'')}
 
     <div class="sec-t">Transport Receipts</div>
@@ -1158,8 +1189,10 @@ gr:{ title:'Goods Returns', sub:()=>'Returns & transport receipts',
       </div><div>${stPill(r.status||'Pending')}</div></div>`).join('')+'</div>'
       :'<div class="card empty"><span class="ic">&#128230;</span>Nothing pending</div>'}
 
-    <div class="xs muted" style="margin:13px 2px">A return shows as soon as the godown books it. The GR number is
-      written into the register afterwards, so it may say <b>GR number pending</b> for a while.</div>
+    <div class="xs muted" style="margin:13px 2px">A return shows as soon as the godown books it. Pieces settled in
+      one credit note appear as that single credit note, which turns <b style="color:var(--ok)">green</b> with its value
+      the moment the office closes it &mdash; tap it to see the credit note copy.</div>
+    <button class="btn out full sm" style="margin-top:10px" onclick="Docs.load(true)">&#8635; Refresh</button>
     `;
   }, after(){ Docs.ensure(); }},
 
@@ -1199,7 +1232,10 @@ profile:{ title:'My Profile', sub:()=>SESSION.name,
 /* ---------- MY BILLING (day-wise, from the godown board) ---------- */
 billing:{ title:'My Billing', sub:()=>SESSION.name,
   view(){
-    const tab = UI.ctx.tab || 'days';
+    /* Two sections only, as the office keeps them: a bill goes under
+       Bills and a credit note under Credit Notes, sorted by the number's
+       own prefix. Day-wise billing lives on the home page. */
+    const tab = UI.ctx.tab==='notes' ? 'notes' : 'bills';
     const T=(k,t,n)=>'<button class="btn '+(tab===k?'':'out')+' sm" onclick="UI.go(\'billing\',{tab:\''+k+'\'})">'+t+(n?' ('+n+')':'')+'</button>';
 
     if(Docs.loading && !Docs.data)
@@ -1208,43 +1244,29 @@ billing:{ title:'My Billing', sub:()=>SESSION.name,
       return '<div class="card empty"><span class="ic">&#9888;</span>Could not reach the office just now.'
            + '<div style="margin-top:11px"><button class="btn sm" onclick="Docs.load(true)">Try again</button></div></div>';
 
-    const bills=Docs.bills(), notes=Docs.notes(), rets=Docs.returns(), days=Docs.days();
+    const bills=Docs.billsOnly(), notes=Docs.notesAll();
 
     const billRow=(b)=>Docs.row(b);
 
     let body='';
-    if(tab==='days'){
-      body = days.length
-        ? '<div class="list">'+days.map(d=>'<div class="item"><div class="gr">'
-            +'<div class="t1">'+dmy(d.date)+'</div>'
-            +'<div class="t2">'+d.bills+' bill(s) &middot; '+d.qty+' pcs &middot; '+esc(d.docs.join(', '))+'</div></div>'
-            +'<div class="b num">'+inr(d.value)+'</div></div>').join('')+'</div>'
-        : '<div class="card empty"><span class="ic">&#128197;</span>No billing recorded yet</div>';
-    } else if(tab==='bills'){
+    if(tab==='bills'){
       body = bills.length ? '<div class="list">'+bills.map(billRow).join('')+'</div>'
                           : '<div class="card empty"><span class="ic">&#129534;</span>No bills yet</div>';
-    } else if(tab==='notes'){
+    } else {
       body = notes.length ? '<div class="list">'+notes.map(billRow).join('')+'</div>'
                           : '<div class="card empty"><span class="ic">&#128220;</span>No credit notes</div>';
-    } else {
-      /* returns live on the Goods Returns page now, next to transport
-         receipts, because that is where a retailer goes looking */
-      const retTitle=(r)=>String(r.docNo||'').indexOf('GR#')===0 ? 'Goods return' : ('GR '+r.docNo);
-      body = rets.length ? '<div class="list">'+rets.map(r=>'<div class="item"><div class="gr">'
-              +'<div class="t1">'+esc(retTitle(r))+'</div>'
-              +'<div class="t2">'+dmy(r.date)+(r.qty?' &middot; '+esc(String(r.qty))+' pcs':'')
-              +(r.remark?' &middot; '+esc(r.remark):'')+'</div></div>'
-              +'<div class="b num">'+inr(r.value)+'</div></div>').join('')+'</div>'
-            : '<div class="card empty"><span class="ic">&#128230;</span>No goods returns recorded</div>';
     }
 
     const totQty=bills.reduce((a,b)=>a+(num(b.qty)||0),0);
     const totVal=bills.reduce((a,b)=>a+(num(b.value)||0),0);
+    const cnVal =notes.reduce((a,b)=>a+Math.abs(num(b.value)||0),0);
 
     return `
     <div class="stats" style="margin-bottom:13px">
       <div class="stat"><div class="k">Bills</div><div class="v">${bills.length}</div><div class="d">${totQty} pcs</div></div>
       <div class="stat"><div class="k">Billed value</div><div class="v num" style="font-size:15px">${inr(totVal)}</div><div class="d">all time</div></div>
+      <div class="stat" style="grid-column:1/-1"><div class="k">Credit notes</div><div class="v">${notes.length}</div>
+        <div class="d num" style="color:var(--ok)">${inr(cnVal)} credited back</div></div>
     </div>
     <div class="card pad" style="margin-bottom:12px">
       <input class="inp" id="docSearch" placeholder="Search bill / credit note number"
@@ -1254,12 +1276,12 @@ billing:{ title:'My Billing', sub:()=>SESSION.name,
     <div id="docResults"></div>
     <div id="docBody">
     <div style="display:flex;gap:7px;flex-wrap:wrap;margin-bottom:12px">
-      ${T('days','Day-wise')} ${T('bills','Bills',bills.length)} ${T('notes','Credit Notes',notes.length)}
+      ${T('bills','Bills',bills.length)} ${T('notes','Credit Notes',notes.length)}
     </div>
     ${body}
     </div>
-    <div class="xs muted" style="margin:13px 2px">Tap any bill to see its details and its bill copy.
-      Updated automatically from the godown &mdash; no need to call the office.</div>
+    <div class="xs muted" style="margin:13px 2px">Tap any bill or credit note to see its details and every page of
+      its copy, and to take it away as a PDF. Updated automatically from the godown &mdash; no need to call the office.</div>
     <button class="btn out full sm" onclick="Docs.load(true)">&#8635; Refresh</button>
     `;
   }, after(){ Docs.ensure(); }},
@@ -1379,10 +1401,10 @@ account:{ title:'Account', sub:()=>SESSION.name,
     </div>
     <div class="list">
       ${L('outstanding','&#128181;','Outstanding',osDetail?'Bill-wise, with ageing buckets':'Closing balance as uploaded by office','')}
-      ${L('billing','&#129534;','My Billing','Day-wise bills, delivery status &amp; copies','')}
+      ${L('billing','&#129534;','My Billing','Bills and credit notes, with their copies','')}
       ${L('ledger','&#128220;','Ledger','Request statement month-wise','')}
       ${L('cheques','&#129534;','Cheque Entries','Cheques received by office','')}
-      ${L('gr','&#128230;','Goods Returns','Returns booked &amp; transport receipts',Docs.returns().length||My.gr().filter(g=>g.status!=='Received').length)}
+      ${L('gr','&#128230;','Goods Returns','Returns booked &amp; transport receipts',Docs.returnGroups().filter(g=>g.pending).length||My.gr().filter(g=>g.status!=='Received').length)}
       ${L('issues','&#128172;','Issue Raise','Complaints &amp; queries to office',open)}
       ${L('profile','&#128100;','My Profile','Photo &amp; shop details','')}
     </div>
@@ -1672,6 +1694,108 @@ const Docs = {
   days(){    const d=this.mine(); return ((d&&d.dayWise) ||[]).filter(b=>fromCut(b.date)); },
   rawAll(){  const d=this.mine(); return d? [].concat(d.bills||[], d.notes||[], d.returns||[]) : []; },
 
+  /* ---- which document is which -------------------------------------
+     The delivery sheet files bills, credit notes and voids in one run,
+     so the board's bills[] carries all three. A retailer's Bills tab
+     must hold bills alone and the Credit Notes tab every credit note,
+     so a document is sorted by its own number rather than by the list
+     it happened to arrive in. Prefixes by division: bill P1CRS26/,
+     credit note P1CRSR26/, void P1CRV26/ - P2, SM and KI the same.   */
+  kindOf(docNo){
+    const c=this.canon(docNo);
+    if(/^(P1|P2|SM|KI)CRSR/.test(c)) return 'CN';
+    if(/^(P1|P2|SM|KI)CRV/.test(c))  return 'VOID';
+    return 'BILL';
+  },
+  billsOnly(){ return this.bills().filter(b=>this.kindOf(b.docNo)==='BILL'); },
+
+  /* The number a document is known by, ignoring the prefix - 292 out of
+     P1CRSR26/292 and out of a short P-292 alike. */
+  tailNo(docNo){
+    const s=String(docNo||'').trim();
+    let m=s.match(/[\/\-_ ]([0-9]+)\s*$/); if(m) return m[1];
+    m=s.match(/^([0-9]+)\s*$/); return m? m[1] : '';
+  },
+
+  /* Every credit note this shop has, whichever list it came in. The
+     credit note photo arrives under notes[] with no figures on it while
+     the delivery sheet supplies the quantity and the value under
+     bills[] - one and the same document, so the two are merged into a
+     single row instead of the party seeing it twice. */
+  notesAll(){
+    const map={}, order=[];
+    const add=(b)=>{
+      const k=this.canon(b.docNo); if(!k) return;
+      if(!map[k]){ map[k]=Object.assign({}, b, {type:'CN'}); order.push(k); return; }
+      const cur=map[k];
+      if(!num(cur.qty)   && num(b.qty))   cur.qty=b.qty;
+      if(!num(cur.value) && num(b.value)) cur.value=b.value;
+      if(!cur.date && b.date) cur.date=b.date;
+      if(b.hasCopy) cur.hasCopy=true;
+    };
+    this.notes().forEach(add);
+    this.bills().filter(b=>this.kindOf(b.docNo)==='CN').forEach(add);
+    return order.map(k=>map[k]).sort((a,b)=>new Date(b.date)-new Date(a.date));
+  },
+  cnFor(docNo){
+    const k=this.canon(docNo);
+    return this.notesAll().find(n=>this.canon(n.docNo)===k) || null;
+  },
+
+  /* ---- goods returns, gathered into the credit note that closed them
+     The godown books one register row per returned piece, so two pieces
+     settled in a single credit note reach the app as two rows. The shop
+     is shown the credit note, not the register: rows are gathered under
+     the number they were closed in, a number written short in the
+     register (P-292) is matched to the full one (P1CRSR26/292), and a
+     row entered twice is counted once. Quantity and value come from the
+     credit note itself wherever the board has them, so a value repeated
+     on every register row is never added up twice.                   */
+  grFullNo(docNo){
+    const s=String(docNo||'');
+    if(!s || s.indexOf('GR#')===0) return '';
+    if(this.kindOf(s)==='CN') return s;
+    const t=this.tailNo(s); if(!t) return s;
+    let hits=this.notesAll().filter(n=>this.tailNo(n.docNo)===t);
+    if(hits.length>1){
+      const f=this.canon(s).charAt(0);
+      const narrow=hits.filter(n=>this.canon(n.docNo).charAt(0)===f);
+      if(narrow.length===1) hits=narrow;
+    }
+    return hits.length===1 ? String(hits[0].docNo) : s;
+  },
+  returnGroups(){
+    const rows=this.returns().slice().sort((a,b)=>new Date(b.date)-new Date(a.date));
+    const groups=[], by={};
+    rows.forEach(r=>{
+      const pending = String(r.docNo||'').indexOf('GR#')===0 || !this.grFullNo(r.docNo);
+      const no  = pending ? '' : this.grFullNo(r.docNo);
+      const key = pending ? 'P|'+r.date : 'C|'+this.canon(no);
+      let g=by[key];
+      if(!g){ g=by[key]={pending:pending, docNo:no, date:r.date, lines:[]}; groups.push(g); }
+      if(!pending && this.canon(no).length>this.canon(g.docNo).length) g.docNo=no;
+      if(r.date && new Date(r.date) < new Date(g.date)) g.date=r.date;
+      /* the same piece written into the register twice under one credit
+         note is one return, not two */
+      const sig=(r.remark||'')+'|'+(r.qty||'')+'|'+(r.value||'');
+      if(!pending && g.lines.some(l=>l.sig===sig)) return;
+      g.lines.push({sig:sig, remark:String(r.remark||'').replace(/ *\u00b7 *GR number pending/i,''),
+                    qty:num(r.qty)||0, value:num(r.value)||0, date:r.date});
+    });
+    groups.forEach(g=>{
+      const cn = g.pending ? null : this.cnFor(g.docNo);
+      g.cn=cn; g.hasCopy=!!(cn && cn.hasCopy);
+      const lineQty=g.lines.reduce((a,l)=>a+l.qty,0);
+      const vals=g.lines.map(l=>l.value).filter(v=>v>0);
+      const same=vals.length>1 && vals.every(v=>v===vals[0]);
+      g.qty   = cn && num(cn.qty)   ? Math.abs(num(cn.qty))   : lineQty;
+      g.value = cn && num(cn.value) ? Math.abs(num(cn.value))
+              : (same ? vals[0] : vals.reduce((a,b)=>a+b,0));
+      if(cn && cn.date) g.date=cn.date;
+    });
+    return groups.sort((a,b)=>new Date(b.date)-new Date(a.date));
+  },
+
   /* Outstanding writes credit notes in the short form the accounts package
      uses - PR26-118, P2R26-463, SR26-540, KR26-13 - while the godown board
      files them in full: P1CRSR26/118. Expand the short prefix so tapping a
@@ -1698,21 +1822,26 @@ const Docs = {
 
   /* one row, used by the tab lists and by the search results alike */
   row(b){
-    const isRet = String(b.type||'')==='GR';
+    const kind  = String(b.type||'')==='GR' ? 'GR' : this.kindOf(b.docNo);
+    const isRet = kind==='GR';
     const title = isRet ? (String(b.docNo||'').indexOf('GR#')===0 ? 'Goods return' : 'GR '+b.docNo)
                         : b.docNo;
-    return '<div class="item clickable" onclick="Docs.open(\''+esc(String(b.docNo)).replace(/\'/g,"")+'\',\''+(b.type||'BILL')+'\')">'
+    /* a goods return carries no figure of its own - the amount belongs
+       to the credit note that closes it, and shows when that is opened */
+    const amt = isRet || !num(b.value) ? '' : inr(Math.abs(num(b.value)));
+    const qty = Math.abs(num(b.qty)||0);
+    return '<div class="item clickable" onclick="Docs.open(\''+esc(String(b.docNo)).replace(/\'/g,"")+'\',\''+kind+'\')">'
       +'<div class="gr"><div class="t1">'+esc(title)+(b.hasCopy?' &#128196;':'')+'</div>'
       +'<div class="t2">'+dmy(b.date)+(b.division?' &middot; '+esc(b.division):'')
-      +(b.qty?' &middot; '+esc(String(b.qty))+' pcs':'')+'</div></div>'
-      +'<div style="text-align:right"><div class="b num">'+inr(b.value)+'</div></div></div>';
+      +(qty?' &middot; '+qty+' pcs':'')+'</div></div>'
+      +'<div style="text-align:right"><div class="b num">'+amt+'</div></div></div>';
   },
 
   /* Search every document this shop has - bills, credit notes and goods
      returns together - so a retailer can find a bill without knowing which
      tab it lives under. The number is matched with punctuation ignored, so
      3364, P2CRS26/3364 and p2crs263364 all find the same bill. */
-  all(){ return [].concat(this.bills(), this.notes(), this.returns()); },
+  all(){ return [].concat(this.billsOnly(), this.notesAll(), this.returns()); },
   search(){
     const el=document.getElementById('docSearch'); if(!el) return;
     UI.ctx.q=el.value;
@@ -1742,14 +1871,16 @@ const Docs = {
     return '<span class="pill">Billed</span>';
   },
 
-  /* one document, with its copy, in a sheet */
+  /* one document, with every page of its copy, in a sheet */
+  pages:[], pdfName:'document',
   async open(docNo, type){
     /* Outstanding passes the short number (PR26-118); the board knows it as
        P1CRSR26/118. Resolve it against this shop's own documents first. */
     const hit  = this.forBill(docNo);
     const no   = hit ? hit.docNo : docNo;
-    const kind = type || (hit && hit.type) || 'BILL';
-    const word = kind==='CN' ? 'Credit note' : kind==='GR' ? 'Goods return' : 'Bill';
+    const kind = type || (hit && hit.type) || this.kindOf(no);
+    const word = kind==='CN' ? 'Credit note' : kind==='GR' ? 'Goods return'
+               : kind==='VOID' ? 'Void' : 'Bill';
     UI.sheet(word+' '+no, '<div class="card pad sm muted">Loading…</div>');
     let j=null;
     try{ j = await apiGet({api:'partydoc', code:SESSION.code, docno:no, doctype:kind}); }catch(e){}
@@ -1757,15 +1888,100 @@ const Docs = {
       UI.sheet(word+' '+no, '<div class="card pad sm muted">Could not load this document just now. Please try again.</div>');
       return;
     }
+    /* A bill does not always fit one photograph, so the godown uploads
+       two or three. Every page it uploaded is shown in order, and the
+       whole document can be taken away as one PDF. The board sends them
+       as copies[]; a single copy is still understood, so this works
+       before and after that change reaches the API. */
+    const copies = Array.isArray(j.copies) && j.copies.length ? j.copies
+                 : (j.copy ? [j.copy] : []);
+    this.pages   = copies.map(c=>c.data).filter(Boolean);
+    this.pdfName = (word+'-'+String(j.docNo||no)).replace(/[^A-Za-z0-9]+/g,'-').replace(/^-|-$/g,'');
+    const n = this.pages.length;
+    const value = num(j.value);
+
+    const copyBlock = n ? `
+      <div class="spread" style="margin:14px 2px 7px">
+        <div class="xs muted">${word} copy${n>1?' &middot; '+n+' pages':''}</div>
+        <button class="btn xs ok" onclick="Docs.pdf()">&#11015; Download PDF</button>
+      </div>
+      ${copies.map((c,i)=>(n>1?'<div class="xs muted" style="margin:10px 2px 4px">Page '+(i+1)+'/'+n+'</div>':'')
+        +'<img src="'+c.data+'" style="width:100%;border-radius:10px;display:block">').join('')}
+      <button class="btn out full sm" style="margin-top:11px" onclick="Docs.pdf()">&#11015; Download as PDF</button>`
+      : `<div class="card pad xs muted" style="margin-top:12px">The ${word.toLowerCase()} copy appears here once the godown
+         uploads its photo. All the details are shown above. If you need the signed copy, ask the office from the
+         Outstanding page.</div>`;
+
     UI.sheet(word+' '+j.docNo, `
       <div class="kv"><span class="k">${word}</span><span class="v b">${esc(j.docNo)}</span></div>
       ${j.date?'<div class="kv"><span class="k">Date</span><span class="v">'+dmy(j.date)+'</span></div>':''}
-      ${j.qty?'<div class="kv"><span class="k">Quantity</span><span class="v">'+esc(String(j.qty))+' pcs</span></div>':''}
-      ${j.value?'<div class="kv"><span class="k">Value</span><span class="v b num">'+inr(j.value)+'</span></div>':''}
-      ${j.copy ? '<div class="xs muted" style="margin:12px 2px 5px">Bill copy</div><img src="'+j.copy.data+'" style="width:100%;border-radius:10px">'
-               : '<div class="card pad xs muted" style="margin-top:12px">The bill copy appears here once the godown uploads this bill&rsquo;s photo. All the bill details are shown above. If you need the signed copy, ask the office from the Outstanding page.</div>'}`);
+      ${num(j.qty)?'<div class="kv"><span class="k">Quantity</span><span class="v">'+Math.abs(num(j.qty))+' pcs</span></div>':''}
+      ${value?'<div class="kv"><span class="k">'+(kind==='CN'?'Credit note value':'Value')+'</span>'
+             +'<span class="v b num"'+(kind==='CN'?' style="color:var(--ok)"':'')+'>'+inr(Math.abs(value))+'</span></div>':''}
+      ${copyBlock}`);
+  },
+
+  async pdf(){
+    if(!this.pages.length) return toast('No copy uploaded yet');
+    toast('Preparing PDF…');
+    try{ downloadPdf(await pdfFromImages(this.pages), this.pdfName+'.pdf'); }
+    catch(e){ toast('Could not build the PDF'); }
   }
 };
+
+/* ---------------- bill copies as one PDF ----------------
+   Built in the app itself so it works in the APK and offline: each page
+   is drawn to a canvas, encoded as JPEG and placed on a PDF page of its
+   own size. No library, nothing fetched. */
+async function pdfFromImages(srcs){
+  const pages=[];
+  for(const src of srcs){
+    const img = await new Promise((res,rej)=>{ const i=new Image();
+      i.onload=()=>res(i); i.onerror=()=>rej(new Error('image')); i.src=src; });
+    let w=img.naturalWidth||img.width||800, h=img.naturalHeight||img.height||1000;
+    const sc=Math.min(1, 1700/Math.max(w,h));
+    w=Math.max(1,Math.round(w*sc)); h=Math.max(1,Math.round(h*sc));
+    const cv=document.createElement('canvas'); cv.width=w; cv.height=h;
+    const cx=cv.getContext('2d'); cx.fillStyle='#fff'; cx.fillRect(0,0,w,h); cx.drawImage(img,0,0,w,h);
+    pages.push({w:w, h:h, bin:atob(cv.toDataURL('image/jpeg',0.86).split(',')[1])});
+  }
+  const objs=[], kids=[];
+  for(let i=0;i<pages.length;i++) kids.push((3+i*3)+' 0 R');
+  objs.push('<</Type/Catalog/Pages 2 0 R>>');
+  objs.push('<</Type/Pages/Kids['+kids.join(' ')+']/Count '+pages.length+'>>');
+  pages.forEach((pg,i)=>{
+    objs.push('<</Type/Page/Parent 2 0 R/MediaBox[0 0 '+pg.w+' '+pg.h+']'
+      +'/Resources<</XObject<</I0 '+(4+i*3)+' 0 R>>/ProcSet[/PDF/ImageC]>>/Contents '+(5+i*3)+' 0 R>>');
+    objs.push({dict:'<</Type/XObject/Subtype/Image/Width '+pg.w+'/Height '+pg.h
+      +'/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length '+pg.bin.length+'>>', stream:pg.bin});
+    const c='q '+pg.w+' 0 0 '+pg.h+' 0 0 cm /I0 Do Q';
+    objs.push({dict:'<</Length '+c.length+'>>', stream:c});
+  });
+  let out='%PDF-1.4\n'; const xref=[];
+  objs.forEach((o,i)=>{
+    xref.push(out.length);
+    out += (i+1)+' 0 obj\n';
+    out += (typeof o==='string') ? o+'\nendobj\n'
+                                 : o.dict+'\nstream\n'+o.stream+'\nendstream\nendobj\n';
+  });
+  const start=out.length;
+  out += 'xref\n0 '+(objs.length+1)+'\n0000000000 65535 f \n';
+  xref.forEach(off=>{ out += ('0000000000'+off).slice(-10)+' 00000 n \n'; });
+  out += 'trailer\n<</Size '+(objs.length+1)+'/Root 1 0 R>>\nstartxref\n'+start+'\n%%EOF';
+  const u=new Uint8Array(out.length);
+  for(let i=0;i<out.length;i++) u[i]=out.charCodeAt(i)&0xff;
+  return u;
+}
+function downloadPdf(bytes, name){
+  const tap=(href,revoke)=>{ const a=document.createElement('a'); a.href=href; a.download=name;
+    a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove();
+    if(revoke) setTimeout(()=>URL.revokeObjectURL(href), 40000); };
+  try{ tap(URL.createObjectURL(new Blob([bytes],{type:'application/pdf'})), true); }
+  catch(e){
+    let s=''; for(let i=0;i<bytes.length;i++) s+=String.fromCharCode(bytes[i]);
+    tap('data:application/pdf;base64,'+btoa(s), false);
+  }
+}
 
 const Sign = {
   of(bill){ const b=String(bill||'').trim().toUpperCase();
