@@ -2898,7 +2898,8 @@ aupload:{ title:'Data Uploads', sub:()=>'Excel / CSV',
       <div class="b">Upload from here, not from Google Sheets</div>
       <div class="sm muted">Only logins &amp; user management come from the Google Sheet. Outstanding, ledger, GR, cheques and products are uploaded here — each upload replaces the previous data for that set.</div></div>
     <div class="adgrid">
-      ${Object.keys(DATASETS).map(k=>{const d=DATASETS[k];
+      ${Upload.ledgerCard()}
+      ${Object.keys(DATASETS).filter(k=>k!=='ledger').map(k=>{const d=DATASETS[k];
         return `<div class="card pad">
           <div class="spread"><div><div class="b">${d.icon} ${esc(d.label)}</div>
             <div class="xs muted">${DB[d.key].length} row(s) loaded</div></div></div>
@@ -3368,6 +3369,81 @@ const Admin = {
 /* ---------------- upload + column mapping ---------------- */
 const Upload = {
   pending:null,
+
+  /* ---- sending one party their statement ----
+     The office picks a party and a file, and that is the whole of it.
+     No column mapping, and no restriction on the file type: a PDF, an
+     Excel export, a CSV or a photo of a printed statement all work,
+     because the file itself is what reaches the party. If the file
+     also happens to read as a ledger spreadsheet, its rows become a
+     scrollable statement on top of the file - but nothing is ever
+     asked about columns. */
+  ldParty:null,
+
+  ledgerCard(){
+    const ps=(DB.parties||[]).filter(p=>p&&p.code);
+    const sel=this.ldParty;
+    return `<div class="card pad">
+      <div class="b">&#128220; Ledger Statement</div>
+      <div class="xs muted" style="margin:3px 0 10px">Send one party their statement. Any file — PDF, Excel, CSV or a photo. No column mapping.</div>
+      <input id="ldFind" class="inp" placeholder="Search party" oninput="Upload.ldFilter()" value="">
+      <div id="ldList" style="max-height:190px;overflow:auto;margin-top:8px;border:1px solid var(--line);border-radius:10px">
+        ${ps.map(p=>`<label style="display:flex;gap:8px;padding:7px 10px;align-items:center;font-size:13px" data-n="${esc(((p.name||'')+' '+p.code).toLowerCase())}">
+          <input type="radio" name="ldP" value="${esc(p.code)}" ${sel&&sel.code===p.code?'checked':''}
+                 onchange="Upload.ldSelect('${esc(p.code)}')">
+          <span>${esc(p.name||p.code)} <span class="xs" style="opacity:.6">${esc(p.code)}</span></span></label>`).join('')}
+      </div>
+      <div class="drop" style="margin-top:11px;padding:16px" onclick="Upload.ldPick()">
+        <span class="ic">&#8679;</span><div class="sm b">Choose the statement file</div>
+        <div class="xs muted">${sel? 'for '+esc(sel.name) : 'pick a party first'} · any file type</div></div>
+      <input type="file" id="f_ledgerDirect" class="hide" onchange="Upload.ledgerForParty(this)">
+    </div>`;
+  },
+  ldFilter(){
+    const q=($('#ldFind').value||'').trim().toLowerCase();
+    document.querySelectorAll('#ldList label').forEach(l=>{
+      l.style.display = !q || (l.dataset.n||'').includes(q) ? 'flex':'none';
+    });
+  },
+  ldSelect(code){
+    const p=(DB.parties||[]).find(x=>String(x.code)===String(code));
+    this.ldParty = p ? {code:p.code, name:p.name||p.code} : null;
+    const d=document.querySelector('#f_ledgerDirect');
+    const hint=d && d.previousElementSibling && d.previousElementSibling.querySelector('.xs');
+    if(hint) hint.textContent =
+      (this.ldParty? 'for '+this.ldParty.name : 'pick a party first')+' · any file type';
+  },
+  ldPick(){
+    if(!this.ldParty) return toast('Choose the party first');
+    document.getElementById('f_ledgerDirect').click();
+  },
+  async ledgerForParty(inp){
+    const f=inp.files&&inp.files[0]; inp.value='';
+    if(!f) return;
+    const p=this.ldParty;
+    if(!p) return toast('Choose the party first');
+
+    /* The file is attached to a request row, so the party sees it in
+       the same place as one they asked for. When they never asked,
+       we make the row here and leave the period blank. */
+    const req={id:uid('lr'), party:p.code, partyName:p.name,
+               at:Date.now(), status:'Requested'};
+    DB.ledgerReq.push(req); await save('ledgerReq');
+    try{
+      const j=await apiPost({api:'ledgerreq', req:req});
+      if(!j || !j.ok){ toast('Could not reach the office — nothing was sent'); return; }
+    }catch(e){ toast('Could not reach the office — nothing was sent'); return; }
+
+    const kept = await Admin.attachLedgerFile(req, f);
+    if(kept){
+      /* A statement that reads as a ledger also becomes entries, so the
+         party gets a scrollable version too. Still nothing to ask. */
+      const m = await this.ledgerRows(f, req);
+      if(m){ this.automap=m; await this.commit(); }
+      this.ldParty=null; UI.render();
+      toast('Statement sent to '+p.name+' — only they can open it');
+    }
+  },
   /* The office uploads one party's statement against their own request.
      Any format is accepted — Excel, CSV, PDF, a photo of a printed
      statement. The file itself is always kept and handed to that party,
