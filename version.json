@@ -1,4 +1,4 @@
 {
- "version": "3.9.0",
- "notes": "Notifications now cover the rest of the app. A cheque that comes back, goods going out with a GR number, a signed copy uploaded, a new catalogue, and a quiet nudge if something is left sitting in the cart. Nothing buzzes between 8pm and 9am."
+ "version": "3.9.1",
+ "notes": "A new catalogue is now announced only to the parties who buy the divisions it covers, and the office is shown how many that is before anything is sent. Also fixes the 'One division' option on the message screen, which was matching no one."
 }

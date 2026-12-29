@@ -3107,6 +3107,22 @@ aset:{ title:'Settings', sub:()=>'',
 function actCard(p,ic,t,s){ return '<div class="card pad clickable" onclick="UI.nav(\''+p+'\')">'+
   '<div style="font-size:22px">'+ic+'</div><div class="b" style="margin-top:6px">'+t+'</div><div class="sm muted">'+s+'</div></div>'; }
 
+/* Which parties buy a given division. The divmap record is
+   {name, div:[...], dso:[...]}, so the list is rec.div - reading the
+   record itself as an array quietly matches nobody. */
+function partiesBuying(div){
+  const map=DB.divmap||{};
+  if(!div) return [];
+  return Object.keys(map).filter(code=>
+    [].concat((map[code]||{}).div||[]).includes(div));
+}
+/* Every party who buys any of these divisions, each listed once. */
+function partiesBuyingAny(divs){
+  const seen={};
+  [].concat(divs||[]).forEach(d=>partiesBuying(d).forEach(c=>seen[c]=1));
+  return Object.keys(seen);
+}
+
 /* ---------------- admin actions ---------------- */
 const Admin = {
   /* ---- sending a message to retailers ---- */
@@ -3125,8 +3141,8 @@ const Admin = {
     const v=$('#nfWho').value;
     if(v==='all') return '*';
     if(v==='div'){
-      const d=$('#nfDiv').value, map=DB.divmap||{};
-      return Object.keys(map).filter(code=>[].concat(map[code]||[]).includes(d));
+      const d=$('#nfDiv').value;
+      return partiesBuying(d);
     }
     return [...document.querySelectorAll('.nfP:checked')].map(c=>c.value);
   },
@@ -3274,14 +3290,15 @@ const Admin = {
     let url=$('#cUrl').value.trim();
     const f=$('#cPdf').files&&$('#cPdf').files[0];
     const id=uid('cat');
-    let pages=0, matched=0, total=0;
+    let pages=0, matched=0, total=0, catStyles=[];
 
     if(f){
       toast('Reading the catalogue…');
       try{
         const r = await indexCataloguePdf(f, id);
         pages=r.pages; matched=r.matched; total=r.total;
-        Object.keys(r.map).forEach(code=>{
+        catStyles = Object.keys(r.map);
+        catStyles.forEach(code=>{
           DB.styleinfo[code] = { cat:id, page:r.map[code] };
         });
         await save('styleinfo');
@@ -3291,9 +3308,27 @@ const Admin = {
     DB.catalogues.push({id, name, season:$('#cSeason').value.trim(), url:url||'',
                         pages, matched, total, at:Date.now()});
     await save('catalogues'); UI.render();
+    /* A catalogue is not news to everybody. Work out which divisions
+       its styles belong to, and offer it only to the parties who buy
+       them - and only once the office has seen the number. */
+    let tell=[], divs=[];
+    if(catStyles.length){
+      const seen={};
+      catStyles.forEach(c=>Stk.divsOf(c).forEach(d=>seen[d]=1));
+      divs=Object.keys(seen).sort();
+      tell=partiesBuyingAny(divs);
+    }
+    let notifyTo=null;
+    if(tell.length){
+      notifyTo = await confirmBox('Tell the '+tell.length+' part'+
+        (tell.length===1?'y':'ies')+' who buy '+divs.join(' and ')+
+        ' about this catalogue?') ? tell : null;
+    }
+
     let shared=false;
     try{
       const j = await apiPost({api:'catalogue', pass:SESSION.pass||'',
+        notify: !!notifyTo, notifyTo: notifyTo||[],
         cat:{id, name, season:$('#cSeason').value.trim(), pages, matched, total,
              at:Date.now(), pagemap:DB.styleinfo}});
       shared = !!(j && j.ok);
