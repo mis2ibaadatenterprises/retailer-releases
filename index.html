@@ -929,7 +929,17 @@ notices:{ title:'Notifications', sub:()=>SESSION.name,
       '<div style="font-size:30px;margin-bottom:6px">&#128276;</div>Nothing from the office yet.</div>';
     const icon={order:'&#128230;', ledger:'&#128220;', issue:'&#128172;',
                 outstanding:'&#128181;', message:'&#128227;'};
-    return (unread?'<div class="row" style="margin-bottom:10px">'+
+    const st=Notify.webState();
+    const ask = st==='off' || st==='pending'
+      ? '<div class="card pad" style="margin-bottom:12px;border-left:3px solid var(--accent)">'+
+        '<div class="b" style="font-size:14px">Get these on your phone</div>'+
+        '<div class="xs" style="opacity:.8;margin:4px 0 10px">Bills, ledgers and order updates reach you even when the app is closed.</div>'+
+        '<button class="btn sm" onclick="Notify.webEnable()">Turn on</button></div>'
+      : st==='blocked'
+      ? '<div class="card pad" style="margin-bottom:12px"><div class="xs" style="opacity:.8">'+
+        'Phone notifications are blocked for this app. Allow notifications in your browser or phone settings to switch them on.</div></div>'
+      : '';
+    return ask+(unread?'<div class="row" style="margin-bottom:10px">'+
         '<button class="btn out sm" onclick="Notify.markAllSeen()">Mark all as read</button></div>':'')+
       list.map(n=>{
         const isNew = !n.seen && !seen[n.id];
@@ -4106,15 +4116,89 @@ const Notify = {
 
   open(){ UI.nav(SESSION && SESSION.role==='admin' ? 'anotify' : 'notices'); },
 
-  /* ---- push, inside the installed app only ---- */
+  /* ---- push ----
+     Two routes to the same place. Inside the APK it is the Capacitor
+     plugin; in a browser or an installed PWA it is web push through
+     Firebase. Both end up posting a token to api:'device', and the
+     office sends to both the same way.                              */
+  FB:{ apiKey:'AIzaSyC8xwSTi0EWNZx0MX6j9nBsCLLvc_5avtY',
+       authDomain:'retailer-connect-7e316.firebaseapp.com',
+       projectId:'retailer-connect-7e316',
+       messagingSenderId:'678018110416',
+       appId:'1:678018110416:web:ccea85137d33feeed5dfd5' },
+  VAPID:'BNABuGNt7HFP4kdfjUSrazyfyNF13zg2QyJdoG_pgpd7vhLEH-Qje5OMS2M2UEZiUweeSJyGNbfUCfjA9oXYjqo',
+
   plugin(){
     const C = window.Capacitor;
     return (C && C.Plugins && C.Plugins.PushNotifications) ? C.Plugins.PushNotifications : null;
   },
 
+  /* Can this browser do web push at all? iPhone only counts once the
+     app has been added to the Home Screen (iOS 16.4+). */
+  webCapable(){
+    return !this.plugin() && 'serviceWorker' in navigator &&
+           'PushManager' in window && 'Notification' in window;
+  },
+  webState(){
+    if(!this.webCapable()) return 'unsupported';
+    if(Notification.permission === 'granted') return DB.settings.pushToken ? 'on' : 'pending';
+    if(Notification.permission === 'denied')  return 'blocked';
+    return 'off';
+  },
+
+  /* The SDK is ~100KB, so it is only fetched when it is actually
+     needed - never for a retailer who leaves notifications off. */
+  async loadFirebase(){
+    if(window.firebase && window.firebase.messaging) return true;
+    const add = src => new Promise((ok,no)=>{
+      const s=document.createElement('script'); s.src=src; s.onload=ok; s.onerror=no;
+      document.head.appendChild(s);
+    });
+    try{
+      await add('https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js');
+      await add('https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js');
+      if(!firebase.apps.length) firebase.initializeApp(this.FB);
+      return true;
+    }catch(e){ return false; }
+  },
+
+  async webRegister(){
+    if(!this.webCapable() || Notification.permission !== 'granted') return false;
+    if(!await this.loadFirebase()) return false;
+    try{
+      /* Narrow scope on purpose - see firebase-messaging-sw.js. */
+      const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js', {scope:'./fcm/'});
+      await navigator.serviceWorker.ready;
+      const token = await firebase.messaging().getToken({
+        vapidKey:this.VAPID, serviceWorkerRegistration:reg });
+      if(!token) return false;
+      if(DB.settings.pushToken === token) return true;
+      const j = await apiPost({api:'device', code:SESSION.code, token:token, platform:'web'});
+      if(j && j.ok){ DB.settings.pushToken = token; await save('settings'); return true; }
+    }catch(e){}
+    return false;
+  },
+
+  /* Called from the button on the Notifications page. */
+  async webEnable(){
+    if(!this.webCapable()){ toast('This device cannot show phone notifications'); return; }
+    let p = Notification.permission;
+    if(p !== 'granted') p = await Notification.requestPermission();
+    if(p !== 'granted'){ toast('Notifications were not allowed'); UI.render(); return; }
+    toast('Turning on…');
+    const ok = await this.webRegister();
+    toast(ok ? 'Phone notifications are on' : 'Could not turn them on');
+    UI.render();
+  },
+
   async registerPush(){
+    if(!SESSION || SESSION.role!=='party') return;
     const PN = this.plugin();
-    if(!PN || !SESSION || SESSION.role!=='party') return;
+    /* No plugin means we are in a browser or an installed PWA. If the
+       retailer has already allowed notifications, quietly refresh the
+       token - FCM rotates them. If not, the Notifications page offers
+       the button; we never prompt out of the blue. */
+    if(!PN){ if(Notification && Notification.permission==='granted') this.webRegister(); return; }
     try{
       let perm = await PN.checkPermissions();
       if(perm.receive !== 'granted') perm = await PN.requestPermissions();

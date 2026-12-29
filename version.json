@@ -1,4 +1,4 @@
 {
- "version": "3.8.1",
- "notes": "Same app as 3.8.0, rebuilt so the Android app can receive notifications on your phone even when it is closed. Allow notifications when it asks."
+ "version": "3.8.2",
+ "notes": "Phone notifications now work on the web and installed app too. Open Notifications and tap Turn on, and bills, ledgers and order updates will reach you even when the app is closed."
 }
