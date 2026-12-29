@@ -1,4 +1,4 @@
 {
- "version": "3.7.4",
- "notes": "A party's ledger statement can be uploaded in any format - Excel, CSV, PDF or a photo - and never asks for the columns to be mapped. The file itself reaches that party, and a ledger spreadsheet still becomes entries as well."
+ "version": "3.8.0",
+ "notes": "Messages from the office now reach you in the app: a popup when something needs your attention and a bell keeping every message. You are told automatically when your order is billed, when a ledger you asked for is ready, when we reply to an issue, and when a bill passes 70 and 90 days."
 }
