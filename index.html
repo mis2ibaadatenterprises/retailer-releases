@@ -639,7 +639,7 @@ const Auth = {
     await keepSession();
     startApp();
   },
-  async logout(){ if(!await confirmBox('Sign out?')) return; SESSION=null; CART.length=0; Docs.reset(); await dropSession();
+  async logout(){ if(!await confirmBox('Sign out?')) return; CART.length=0; cartSync(true); SESSION=null; Docs.reset(); await dropSession();
     $('#app').style.display='none'; $('#login').style.display='flex';
     $('#lpass').value=''; $('#luser').value=''; $('#loginErr').classList.add('hide'); }
 };
@@ -658,6 +658,24 @@ function parseCSV(text){
 
 /* =================== UI SHELL =================== */
 const CART=[];
+/* The office cannot see this cart - it lives in this tab and nowhere
+   else. So we tell the server what is in it, debounced, whenever it
+   changes. That record is the only thing a "you left something in
+   your cart" reminder can be built on, and it is deleted the moment
+   the cart is emptied or ordered. */
+let cartPing=null;
+function cartSync(now){
+  const s=SESSION;
+  if(!s || s.role!=='party' || !s.code) return;
+  const party=s.code, partyName=s.name||'';
+  const qty=CART.reduce((a,b)=>a+b.qty,0);
+  const value=CART.reduce((a,b)=>a+b.qty*b.rate,0);
+  if(cartPing){ clearTimeout(cartPing); cartPing=null; }
+  const fire=()=>{ cartPing=null;
+    Promise.resolve(apiPost({api:'cart', party:party, partyName:partyName,
+      qty:qty, value:value})).catch(()=>{}); };
+  if(now) fire(); else cartPing=setTimeout(fire, 2500);
+}
 const UI = {
   page:'home', stack:[], ctx:{},
   go(p,ctx){ if(this.page!==p) this.stack.push({p:this.page,c:this.ctx}); this.page=p; this.ctx=ctx||{}; this.render(); window.scrollTo(0,0); },
@@ -2525,7 +2543,7 @@ const Party = {
         pack:m.pack||'', size:z, qty:q, rate:m.rate, stock:stq});
       added+=q; }); });
     if(!added) return toast('Enter quantity first');
-    this.resetStyle();
+    this.resetStyle(); cartSync();
     toast(added+' pcs added'+(over.length?' ('+over.length+' line(s) above stock)':''));
     UI.render();
   },
@@ -2540,7 +2558,7 @@ const Party = {
     box.innerHTML = f.length? '<div class="chipwrap">'+f.map(st=>chip(st)).join('')+'</div>'
       : '<div class="xs muted">No style matches “'+esc(q)+'”</div>';
   },
-  rmCart(i){ CART.splice(i,1); UI.render(); },
+  rmCart(i){ CART.splice(i,1); cartSync(); UI.render(); },
   jumpStyle(){
     const el=document.getElementById('stySearch'); if(!el) return;
     const q=el.value.trim().toLowerCase();
@@ -2553,7 +2571,7 @@ const Party = {
     const o={ id:'ORD'+String(Date.now()).slice(-7), party:SESSION.code, partyName:SESSION.name,
       at:Date.now(), items:CART.map(c=>({...c})), total:CART.reduce((a,b)=>a+b.qty*b.rate,0),
       status:'Placed', remarks:($('#ordRem')&&$('#ordRem').value||'').trim() };
-    DB.orders.push(o); await save('orders'); CART.length=0;
+    DB.orders.push(o); await save('orders'); CART.length=0; cartSync(true);
     UI.stack=[]; UI.go('order',{id:o.id});
     try{
       const j = await apiPost({api:'order', order:o});

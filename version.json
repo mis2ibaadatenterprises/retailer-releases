@@ -1,4 +1,4 @@
 {
- "version": "3.8.3",
- "notes": "Sending a party their ledger is now one step for the office: pick the party, pick the file, done. Any file type is accepted - PDF, Excel, CSV or a photo - and nothing is asked about columns."
+ "version": "3.9.0",
+ "notes": "Notifications now cover the rest of the app. A cheque that comes back, goods going out with a GR number, a signed copy uploaded, a new catalogue, and a quiet nudge if something is left sitting in the cart. Nothing buzzes between 8pm and 9am."
 }
