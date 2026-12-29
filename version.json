@@ -1,4 +1,4 @@
 {
- "version": "3.8.0",
- "notes": "Messages from the office now reach you in the app: a popup when something needs your attention and a bell keeping every message. You are told automatically when your order is billed, when a ledger you asked for is ready, when we reply to an issue, and when a bill passes 70 and 90 days."
+ "version": "3.8.1",
+ "notes": "Same app as 3.8.0, rebuilt so the Android app can receive notifications on your phone even when it is closed. Allow notifications when it asks."
 }

@@ -37,10 +37,32 @@ jobs:
       - name: Install Capacitor
         run: npm install --no-audit --no-fund
 
+      - name: Write the Firebase config
+        env:
+          GS: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -z "$GS" ]; then
+            echo "::warning::No GOOGLE_SERVICES_JSON secret - building without push"
+          else
+            echo "$GS" | base64 -d > google-services.json
+            node -e "require('./google-services.json')" && echo "google-services.json is valid JSON"
+          fi
+
       - name: Generate Android project
         run: |
           npx cap add android
           npx cap sync android
+
+      # Must come after 'cap add android': that step creates the android/
+      # folder from scratch, so anything written there earlier is wiped.
+      - name: Put google-services.json in place
+        run: |
+          if [ -f google-services.json ]; then
+            cp google-services.json android/app/google-services.json
+            echo "Firebase config in place - push notifications enabled in this build"
+          else
+            echo "No Firebase config - this build cannot receive notifications"
+          fi
 
       - name: Prepare keystore
         env:
